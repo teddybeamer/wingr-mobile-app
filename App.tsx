@@ -611,6 +611,7 @@ function WingrApp() {
               }
               onDismissReplyError={conversation.clearError}
               selectedScreenshotUri={selectedScreenshotUri}
+              scrollToInsight
               vibeCheck={vibeCheck}
               selectedTone={selectedTone}
             />

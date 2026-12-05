@@ -76,8 +76,9 @@ export function RepliesScreen({
   // Replaces the Vibe Check card.
   insight?: ReactNode;
   isGeneratingReplies: boolean;
-  // Glides down to the insight card once, after the screen appears, so it is
-  // the first thing in view (Start Conversation's The Angle).
+  // Glides down to the insight card once, after the screen appears, and again
+  // each time it is reopened, so it is the first thing in view (The Angle,
+  // Vibe Check).
   scrollToInsight?: boolean;
   lastGeneratedReplyId: string | null;
   onBack: () => void;
@@ -297,7 +298,7 @@ export function RepliesScreen({
               </View>
             </View>
           ) : null}
-          {insight ? (
+          {insight || vibeCheck ? (
             <View
               onLayout={(event) => {
                 insightOffsetYRef.current = event.nativeEvent.layout.y;
@@ -307,14 +308,17 @@ export function RepliesScreen({
               <InsightScrollContext.Provider
                 value={scrollToInsight ? scrollInsightOnOpen : null}
               >
-                {insight}
+                {insight ??
+                  (vibeCheck ? (
+                    // Open from the start, like Start Conversation's The Angle.
+                    <VibeCheckCard
+                      defaultExpanded
+                      presentation="inlineExpandable"
+                      vibeCheck={vibeCheck}
+                    />
+                  ) : null)}
               </InsightScrollContext.Provider>
             </View>
-          ) : vibeCheck ? (
-            <VibeCheckCard
-              presentation="inlineExpandable"
-              vibeCheck={vibeCheck}
-            />
           ) : null}
           <RepliesContent
             copyEvent={copyEvent}

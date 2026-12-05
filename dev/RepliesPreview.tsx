@@ -115,6 +115,7 @@ export function RepliesScreenPreview({
       selectedScreenshotUri={
         noScreenshot ? null : sampleScreenshotUri("portrait")
       }
+      scrollToInsight
       selectedTone="playful"
       vibeCheck={MOCK_VIBE_CHECK}
     />
