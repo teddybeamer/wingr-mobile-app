@@ -286,7 +286,7 @@ export function ScreenshotPreviewModal({
                     <Path
                       d="M6 6l12 12M18 6L6 18"
                       fill="none"
-                      stroke={colors.stone50}
+                      stroke={colors.neutral50}
                       strokeLinecap="round"
                       strokeWidth={2}
                     />
@@ -327,7 +327,7 @@ const styles = StyleSheet.create({
   },
   backdrop: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: colors.stone950,
+    backgroundColor: colors.neutral950,
   },
   card: {
     alignItems: "center",
@@ -337,12 +337,12 @@ const styles = StyleSheet.create({
   },
   cardBackground: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: colors.stone500,
+    backgroundColor: colors.neutral500,
     borderRadius: 22,
   },
   closeButton: {
     alignItems: "center",
-    backgroundColor: colors.stone700,
+    backgroundColor: colors.neutral700,
     borderRadius: HEADER_HEIGHT / 2,
     height: HEADER_HEIGHT,
     justifyContent: "center",

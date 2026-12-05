@@ -213,7 +213,7 @@ const styles = StyleSheet.create({
   },
   bannerImage: { height: "100%", width: "100%" },
   bubble: {
-    backgroundColor: colors.stone800,
+    backgroundColor: colors.neutral800,
     borderBottomLeftRadius: BUBBLE_RADIUS,
     borderBottomRightRadius: BUBBLE_RADIUS,
     borderTopRightRadius: BUBBLE_RADIUS,
@@ -225,7 +225,7 @@ const styles = StyleSheet.create({
   bubbleMessage: { flex: 1 },
   card: {
     alignSelf: "stretch",
-    backgroundColor: colors.stone900,
+    backgroundColor: colors.neutral900,
     borderRadius: radii.lg,
     gap: spacing.lg,
     maxHeight: "100%",
@@ -234,11 +234,11 @@ const styles = StyleSheet.create({
   },
   chat: { gap: spacing.lg },
   message: { flexDirection: "row", gap: spacing.xs },
-  messageText: { ...typography.chatMessage, color: colors.stone100 },
+  messageText: { ...typography.chatMessage, color: colors.neutral100 },
   row: { gap: spacing.xxs },
   scroll: { flexGrow: 0, flexShrink: 1 },
   screen: { backgroundColor: colors.background, flex: 1 },
-  time: { ...typography.timestamp, color: colors.stone500 },
+  time: { ...typography.timestamp, color: colors.neutral500 },
   timeRow: { alignItems: "flex-end" },
   untyped: { opacity: 0 },
 });

@@ -87,8 +87,8 @@ const styles = StyleSheet.create({
   label: { ...typography.titleSemibold16, flexShrink: 1 },
   labelCompact: { ...typography.buttonLabel14 },
   labelDanger: { color: colors.red100 },
-  labelPrimary: { color: colors.stone50 },
-  labelSecondary: { color: colors.stone200 },
+  labelPrimary: { color: colors.neutral50 },
+  labelSecondary: { color: colors.neutral200 },
   primary: { backgroundColor: colors.primaryBlue },
-  secondary: { backgroundColor: colors.stone700 },
+  secondary: { backgroundColor: colors.neutral700 },
 });

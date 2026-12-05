@@ -111,7 +111,7 @@ export function WingrTypingBubble({
 
 const styles = StyleSheet.create({
   bubble: {
-    backgroundColor: colors.stone800,
+    backgroundColor: colors.neutral800,
     borderBottomLeftRadius: CHAT_BUBBLE_RADIUS,
     borderBottomRightRadius: CHAT_BUBBLE_RADIUS,
     borderTopRightRadius: CHAT_BUBBLE_RADIUS,
@@ -120,7 +120,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.xs,
   },
-  dot: { ...typography.chatMessage, color: colors.stone500 },
+  dot: { ...typography.chatMessage, color: colors.neutral500 },
   dots: { flexDirection: "row", gap: spacing.xs },
   row: { alignSelf: "flex-start", flexDirection: "row", gap: spacing.xs },
 });

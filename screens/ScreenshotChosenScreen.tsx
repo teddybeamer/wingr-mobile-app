@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Animated,
   Image,
+  type ImageSourcePropType,
   Pressable,
   StyleSheet,
   Text,
@@ -19,9 +20,8 @@ import {
   type WindowRect,
 } from "../components/ScreenshotPreviewModal";
 import { StageColumn } from "../components/StageColumn";
+import { STAGE_BACKDROP_IMAGE } from "../lib/choose-hero";
 import { colors, iconSizes, radii, spacing, typography } from "../theme";
-
-const STAGE_BACKDROP = require("../assets/images/redesign/choose/stage-backdrop.jpg");
 
 // Room around the screenshot inside the stage: a little more below than above
 // so its shadow has space (as in the Figma stage).
@@ -38,6 +38,7 @@ export function ScreenshotChosenScreen({
   onRevealStarted,
   revealToken,
   selectedScreenshotUri,
+  stageBackdrop = STAGE_BACKDROP_IMAGE,
   title = "Get Replies",
 }: {
   continueLabel?: string;
@@ -48,6 +49,7 @@ export function ScreenshotChosenScreen({
   onRevealStarted: (revealToken: number) => void;
   revealToken: number | null;
   selectedScreenshotUri: string | null;
+  stageBackdrop?: ImageSourcePropType;
   title?: string;
 }) {
   const [isPreviewVisible, setIsPreviewVisible] = useState(false);
@@ -202,7 +204,7 @@ export function ScreenshotChosenScreen({
             <ActionButton
               label="Change Screenshot"
               leading={
-                <GalleryRemove color={colors.stone200} size={iconSizes.md} />
+                <GalleryRemove color={colors.neutral200} size={iconSizes.md} />
               }
               onPress={onChangeScreenshot}
               variant="secondary"
@@ -216,7 +218,7 @@ export function ScreenshotChosenScreen({
                 onGetReplies();
               }}
               trailing={
-                <ArrowRight color={colors.stone50} size={iconSizes.md} />
+                <ArrowRight color={colors.neutral50} size={iconSizes.md} />
               }
               variant="primary"
             />
@@ -232,7 +234,7 @@ export function ScreenshotChosenScreen({
             <Image
               accessibilityIgnoresInvertColors
               resizeMode="cover"
-              source={STAGE_BACKDROP}
+              source={stageBackdrop}
               style={styles.stageImage}
             />
             {selectedScreenshotUri ? (
@@ -289,7 +291,7 @@ const styles = StyleSheet.create({
     width: "100%",
   },
   card: {
-    backgroundColor: colors.stone900,
+    backgroundColor: colors.neutral900,
     borderRadius: radii.lg,
     gap: spacing.lg,
     padding: spacing.xl,
@@ -302,7 +304,7 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     ...typography.body,
-    color: colors.stone200,
+    color: colors.neutral200,
     textAlign: "center",
   },
   error: {

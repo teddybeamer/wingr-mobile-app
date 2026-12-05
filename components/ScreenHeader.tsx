@@ -45,7 +45,7 @@ const styles = StyleSheet.create({
   },
   title: {
     ...typography.titleSemibold16,
-    color: colors.stone300,
+    color: colors.neutral300,
     // Keep clear of the 44 px side controls.
     maxWidth: "70%",
   },

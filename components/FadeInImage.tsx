@@ -74,5 +74,5 @@ export function PreloadImage({
 const styles = StyleSheet.create({
   image: { height: "100%", width: "100%" },
   preload: { left: 0, opacity: 0, position: "absolute", top: 0 },
-  surface: { backgroundColor: colors.stone900 },
+  surface: { backgroundColor: colors.neutral900 },
 });

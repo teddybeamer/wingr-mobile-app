@@ -5,6 +5,7 @@ export const fontFamilies = {
   display: "ClashDisplay",
   displayMedium: "ClashDisplayMedium",
   body: "UncutSansMedium",
+  bodySemibold: "UncutSansSemibold",
 } as const;
 
 // Figma line heights are 100% ("normal"), so none is set here.

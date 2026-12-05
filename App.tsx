@@ -38,7 +38,10 @@ import { HomeMoreSheet } from "./components/HomeMoreSheet";
 import { useConversationFlow } from "./hooks/useConversationFlow";
 import { useOpenerFlow } from "./hooks/useOpenerFlow";
 import { TheAngleCard } from "./components/conversation/TheAngleCard";
-import { START_CONVERSATION_HERO_IMAGE } from "./lib/choose-hero";
+import {
+  START_CONVERSATION_HERO_IMAGE,
+  START_STAGE_BACKDROP_IMAGE,
+} from "./lib/choose-hero";
 import { PROFILE_LOADING_CHAT_MESSAGES } from "./lib/loading-chat";
 import { getReplyErrorPresentation } from "./lib/reply-limit";
 import { ReplyLoadingScreen } from "./components/conversation/ReplyLoadingScreen";
@@ -68,7 +71,10 @@ import {
   useAiConsent,
 } from "./components/AiConsentProvider";
 import { fontFamilies } from "./theme";
-import { ChooseScreenshotScreen } from "./screens/ChooseScreenshotScreen";
+import {
+  ChooseScreenshotScreen,
+  START_CONVERSATION_CARD,
+} from "./screens/ChooseScreenshotScreen";
 import { HomeScreen } from "./screens/HomeScreen";
 import { RepliesScreen } from "./screens/RepliesScreen";
 import { ScreenshotChosenScreen } from "./screens/ScreenshotChosenScreen";
@@ -177,7 +183,7 @@ export default function App() {
   return (
     <SafeAreaProvider initialMetrics={initialWindowMetrics}>
       <AiConsentProvider>
-        <WingrApp />
+        <WingrApp launchSplashVisible={showLaunchSplash} />
         {/* Inside the provider: previews render components that use consent. */}
         {DevPreviewLauncher ? <DevPreviewLauncher /> : null}
       </AiConsentProvider>
@@ -188,7 +194,9 @@ export default function App() {
   );
 }
 
-function WingrApp() {
+// launchSplashVisible: the animated splash still covers the app, so Home holds
+// its entrance animation until it is gone.
+function WingrApp({ launchSplashVisible }: { launchSplashVisible: boolean }) {
   const [screen, setScreen] = useState<Screen | null>(null);
   const [authenticatedUserId, setAuthenticatedUserId] = useState<string | null>(
     null,
@@ -232,6 +240,7 @@ function WingrApp() {
     [FONTS.body]: require("./assets/fonts/ClashGrotesk-Variable.ttf"),
     [FONTS.bodyRegular]: require("./assets/fonts/ClashGrotesk-Regular.ttf"),
     [fontFamilies.body]: require("./assets/fonts/UncutSans-Medium.otf"),
+    [fontFamilies.bodySemibold]: require("./assets/fonts/UncutSans-Semibold.otf"),
   });
 
   useEffect(() => {
@@ -254,6 +263,15 @@ function WingrApp() {
       if (!mounted || launchGenerationRef.current !== generation) return;
       setAuthenticatedUserId(userId);
       setOnboardingInitialStep(route === "paywall" ? "paywall" : undefined);
+      // Opening the app straight onto Home plays its entrance once. Later
+      // commits (subscription updates) do not replay it. (Inlined rather than
+      // calling playLandingReveal: this effect is created on the first render,
+      // which returns early while fonts load, before that function exists.)
+      if (route === "main" && !landingRevealPlayedRef.current) {
+        landingRevealPlayedRef.current = true;
+        landingRevealVersionRef.current += 1;
+        setLandingRevealToken(landingRevealVersionRef.current);
+      }
       setScreen(route === "main" ? "landing" : "onboarding");
       setLaunchError(false);
     };
@@ -509,6 +527,8 @@ function WingrApp() {
     setAuthenticatedUserId(null);
     setOnboardingInitialStep(undefined);
     setLandingRevealToken(null);
+    // A new account's first visit to Home gets the entrance again.
+    landingRevealPlayedRef.current = false;
     setUploadRevealToken(null);
     setOnboardingInstance((current) => current + 1);
     setScreen(null);
@@ -543,6 +563,7 @@ function WingrApp() {
 
           {screen === "landing" ? (
             <HomeScreen
+              holdReveal={launchSplashVisible}
               onGetReplies={() => setScreen("choose")}
               onStartConversation={() => setScreen("startChoose")}
               onAccountDeleted={handleAccountDeleted}
@@ -618,6 +639,8 @@ function WingrApp() {
             <ChooseScreenshotScreen
               body="Upload their profile, a post or any photo of them. We’ll find something worth starting a conversation about."
               heading="Let’s break the ice"
+              bodyStyle={START_CONVERSATION_CARD.body}
+              cardStyle={START_CONVERSATION_CARD.card}
               heroImage={START_CONVERSATION_HERO_IMAGE}
               onBack={() => {
                 playLandingReveal();
@@ -646,6 +669,7 @@ function WingrApp() {
               }}
               revealToken={uploadRevealToken}
               selectedScreenshotUri={opener.selectedScreenshotUri}
+              stageBackdrop={START_STAGE_BACKDROP_IMAGE}
               title="Start Conversation"
             />
           ) : null}
@@ -660,6 +684,8 @@ function WingrApp() {
           {screen === "openers" && opener.angle ? (
             <RepliesScreen
               actionLabel="Get Opener"
+              compactReplies
+              stageBackdrop={START_STAGE_BACKDROP_IMAGE}
               copyEvent="opener_copied"
               insight={<TheAngleCard angle={opener.angle} />}
               isGeneratingReplies={opener.isGeneratingOpener}

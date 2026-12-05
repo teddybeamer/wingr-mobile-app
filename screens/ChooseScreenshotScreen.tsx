@@ -5,9 +5,12 @@ import {
   Animated,
   Easing,
   type ImageSourcePropType,
+  type StyleProp,
   StyleSheet,
   Text,
+  type TextStyle,
   View,
+  type ViewStyle,
 } from "react-native";
 
 import { ActionButton } from "../components/ActionButton";
@@ -28,6 +31,8 @@ const CARD_ENTRY_OFFSET = 8;
 // upload. Get Replies uses the defaults; Start Conversation passes its own.
 export function ChooseScreenshotScreen({
   body = "Include a few messages and avoid cropping your screenshot.",
+  bodyStyle,
+  cardStyle,
   heading = "Get better replies with more context",
   heroImage = CHOOSE_HERO_IMAGE,
   onBack,
@@ -35,6 +40,9 @@ export function ChooseScreenshotScreen({
   title = "Get Replies",
 }: {
   body?: string;
+  // Start Conversation's card differs slightly from Get Replies' in Figma.
+  bodyStyle?: StyleProp<TextStyle>;
+  cardStyle?: StyleProp<ViewStyle>;
   heading?: string;
   heroImage?: ImageSourcePropType;
   onBack: () => void;
@@ -75,19 +83,22 @@ export function ChooseScreenshotScreen({
       />
       <StageColumn
         footer={
-          <Animated.View style={[styles.card, cardEntryStyle]}>
+          <Animated.View style={[styles.card, cardStyle, cardEntryStyle]}>
             <View style={styles.copy}>
               <Text maxFontSizeMultiplier={1.3} style={styles.title}>
                 {heading}
               </Text>
-              <Text maxFontSizeMultiplier={1.3} style={styles.body}>
+              <Text
+                maxFontSizeMultiplier={1.3}
+                style={[styles.body, bodyStyle]}
+              >
                 {body}
               </Text>
             </View>
             <ActionButton
               label="Choose Screenshot"
               leading={
-                <GalleryAdd color={colors.stone50} size={iconSizes.md} />
+                <GalleryAdd color={colors.neutral50} size={iconSizes.md} />
               }
               onPress={() => {
                 void Haptics.impactAsync(
@@ -113,14 +124,21 @@ const styles = StyleSheet.create({
     top: 0,
     width: "100%",
   },
-  body: { ...typography.body, color: colors.stone100 },
+  body: { ...typography.body, color: colors.neutral100 },
   card: {
-    backgroundColor: colors.stone900,
+    backgroundColor: colors.neutral900,
     borderRadius: radii.lg,
     gap: spacing.xl,
     padding: spacing.xl,
   },
   copy: { gap: spacing.sm },
   screen: { backgroundColor: colors.background, flex: 1 },
-  title: { ...typography.h2, color: colors.stone200 },
+  title: { ...typography.h2, color: colors.neutral200 },
+});
+
+// Start Conversation's card (Figma 6398:1364): 10 px between the copy and the
+// button, 14 px body text.
+export const START_CONVERSATION_CARD = StyleSheet.create({
+  body: { fontSize: 14 },
+  card: { gap: spacing.md },
 });

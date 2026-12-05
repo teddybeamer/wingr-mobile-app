@@ -190,7 +190,7 @@ const styles = StyleSheet.create({
   link: {
     ...typography.body,
     alignSelf: "center",
-    color: colors.stone500,
+    color: colors.neutral500,
     paddingVertical: spacing.xs,
     textDecorationLine: "underline",
   },

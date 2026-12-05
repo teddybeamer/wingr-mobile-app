@@ -107,7 +107,7 @@ const styles = StyleSheet.create({
   headingEmoji: { fontSize: 18, lineHeight: 22 },
   headingText: {
     ...typography.titleSemibold16,
-    color: colors.stone50,
+    color: colors.neutral50,
     flex: 1,
     fontSize: 18,
     lineHeight: 22,
@@ -119,7 +119,7 @@ const styles = StyleSheet.create({
   },
   moveText: {
     ...typography.summaryMedium16,
-    color: colors.stone50,
+    color: colors.neutral50,
     lineHeight: 20,
   },
   section: {

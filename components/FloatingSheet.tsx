@@ -9,7 +9,7 @@ import { BottomSheet } from "./BottomSheet";
 // sheet2" / "Choose Tone"). Put the sheet's own heading and content in the
 // children; `title` is only the accessibility label.
 export function FloatingSheet({
-  borderColor = colors.stone800,
+  borderColor = colors.neutral800,
   bottomPadding = spacing.md,
   children,
   cornerRadius = 40,
@@ -20,7 +20,7 @@ export function FloatingSheet({
   visible,
 }: {
   // The stroke colour, corner radius and the space below the content differ
-  // between the sheets (More: stone/800, 40, 10; Choose Tone: stone/900, 30, 20).
+  // between the sheets (More: neutral/800, 40, 10; Choose Tone: neutral/900, 30, 20).
   borderColor?: string;
   bottomPadding?: number;
   children: ReactNode;
@@ -53,12 +53,12 @@ export function FloatingSheet({
 
 const styles = StyleSheet.create({
   frame: {
-    backgroundColor: colors.stone950,
+    backgroundColor: colors.neutral950,
     borderWidth: 1,
     overflow: "hidden",
   },
   handle: {
-    backgroundColor: colors.stone700,
+    backgroundColor: colors.neutral700,
     borderRadius: 2,
     height: 3,
     width: 80,

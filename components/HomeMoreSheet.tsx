@@ -199,7 +199,7 @@ export function HomeMoreSheet({
     >
       {" "}
       <View style={styles.content}>
-        <View style={styles.section}>
+        <View style={[styles.section, styles.ideaSection]}>
           <View style={styles.ideaCopy}>
             <Text style={styles.sectionTitle}>Got a great idea?</Text>
             <Text style={styles.ideaBody}>
@@ -211,7 +211,7 @@ export function HomeMoreSheet({
             accessibilityHint="Opens your email app"
             label="Let us know"
             leading={
-              <LightbulbBolt color={colors.stone50} size={iconSizes.md} />
+              <LightbulbBolt color={colors.neutral50} size={iconSizes.md} />
             }
             onPress={() => openLater("support")}
             variant="primary"
@@ -220,43 +220,47 @@ export function HomeMoreSheet({
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Legal &amp; Support</Text>
-          <ActionButton
-            accessibilityHint="Opens the Terms of Service in your browser"
-            label="Terms of Service"
-            leading={<Document color={colors.neutral400} size={iconSizes.md} />}
-            onPress={() => openLater("terms")}
-            variant="secondary"
-          />
-          <ActionButton
-            accessibilityHint="Opens the privacy policy in your browser"
-            label="Privacy Policy"
-            leading={<Lock color={colors.neutral400} size={iconSizes.md} />}
-            onPress={() => openLater("privacy")}
-            variant="secondary"
-          />
-          <ActionButton
-            accessibilityHint="Opens your email app"
-            label="Contact Support"
-            leading={<Letter color={colors.neutral400} size={iconSizes.md} />}
-            onPress={() => openLater("support")}
-            variant="secondary"
-          />
-          {onRestorePurchases ? (
+          <View style={styles.buttons}>
             <ActionButton
-              accessibilityHint="Restores an existing WiNGR Pro purchase"
-              disabled={isRestoringPurchases}
-              label={
-                isRestoringPurchases
-                  ? "Restoring Purchases…"
-                  : "Restore Purchases"
-              }
+              accessibilityHint="Opens the Terms of Service in your browser"
+              label="Terms of Service"
               leading={
-                <BillCheck color={colors.neutral400} size={iconSizes.md} />
+                <Document color={colors.neutral400} size={iconSizes.md} />
               }
-              onPress={() => void restorePurchases()}
+              onPress={() => openLater("terms")}
               variant="secondary"
             />
-          ) : null}
+            <ActionButton
+              accessibilityHint="Opens the privacy policy in your browser"
+              label="Privacy Policy"
+              leading={<Lock color={colors.neutral400} size={iconSizes.md} />}
+              onPress={() => openLater("privacy")}
+              variant="secondary"
+            />
+            <ActionButton
+              accessibilityHint="Opens your email app"
+              label="Contact Support"
+              leading={<Letter color={colors.neutral400} size={iconSizes.md} />}
+              onPress={() => openLater("support")}
+              variant="secondary"
+            />
+            {onRestorePurchases ? (
+              <ActionButton
+                accessibilityHint="Restores an existing WiNGR Pro purchase"
+                disabled={isRestoringPurchases}
+                label={
+                  isRestoringPurchases
+                    ? "Restoring Purchases…"
+                    : "Restore Purchases"
+                }
+                leading={
+                  <BillCheck color={colors.neutral400} size={iconSizes.md} />
+                }
+                onPress={() => void restorePurchases()}
+                variant="secondary"
+              />
+            ) : null}
+          </View>
         </View>
 
         <View style={styles.section}>
@@ -270,7 +274,7 @@ export function HomeMoreSheet({
               }
               label="Withdraw AI Consent"
               leading={
-                <ShieldCross color={colors.stone400} size={iconSizes.md} />
+                <ShieldCross color={colors.neutral400} size={iconSizes.md} />
               }
               onPress={confirmWithdrawAiConsent}
               variant="secondary"
@@ -302,18 +306,21 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.xxl,
     width: "100%",
   },
+  // Figma 6741:90: 10 px between buttons in a group, 6 px under a title.
+  buttons: { gap: spacing.md, width: "100%" },
   dimmed: { opacity: 0.6 },
   ideaBody: {
-    color: colors.stone400,
+    color: colors.neutral400,
     fontFamily: fontFamilies.displayMedium,
     fontSize: 14,
     letterSpacing: -0.08,
   },
   ideaCopy: { gap: 2 },
-  section: { gap: spacing.md, width: "100%" },
+  ideaSection: { gap: spacing.md },
+  section: { gap: spacing.xs, width: "100%" },
   sectionTitle: {
     ...typography.titleSemibold16,
-    color: colors.stone300,
+    color: colors.neutral300,
     fontSize: 18,
     lineHeight: 28,
   },

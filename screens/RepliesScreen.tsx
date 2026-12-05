@@ -2,6 +2,7 @@ import { BlurView } from "expo-blur";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   Image,
+  type ImageSourcePropType,
   Platform,
   Pressable,
   ScrollView,
@@ -25,11 +26,10 @@ import {
 import { InsightScrollContext } from "../components/conversation/InsightScroll";
 import type { ConversationFlowError } from "../hooks/useConversationFlow";
 import type { OpenerFlowError } from "../hooks/useOpenerFlow";
+import { STAGE_BACKDROP_IMAGE } from "../lib/choose-hero";
 import { getReplyErrorPresentation } from "../lib/reply-limit";
 import { colors, layout, radii, spacing, surfaces } from "../theme";
 import type { ReplyTone, SuggestedReply, VibeCheck } from "../types/wingr";
-
-const STAGE_BACKDROP = require("../assets/images/redesign/choose/stage-backdrop.jpg");
 
 // Figma: the stage is 328 x 208 with the screenshot (83.6 x 182) 11 px from its
 // top. It fills the width between the page gutters, so the height follows.
@@ -55,6 +55,7 @@ const REPLIES_SCREEN = {
 // The Angle (`insight`), its title and its own labels.
 export function RepliesScreen({
   actionLabel,
+  compactReplies = false,
   copyEvent,
   insight,
   isGeneratingReplies,
@@ -68,10 +69,13 @@ export function RepliesScreen({
   replyError,
   selectedScreenshotUri,
   selectedTone,
+  stageBackdrop = STAGE_BACKDROP_IMAGE,
   title = "Get Replies",
   vibeCheck,
 }: {
   actionLabel?: string;
+  // 16 px card text (Start Conversation's openers).
+  compactReplies?: boolean;
   copyEvent?: string;
   // Replaces the Vibe Check card.
   insight?: ReactNode;
@@ -89,6 +93,7 @@ export function RepliesScreen({
   replyError: ConversationFlowError | OpenerFlowError | null;
   selectedScreenshotUri: string | null;
   selectedTone: ReplyTone;
+  stageBackdrop?: ImageSourcePropType;
   title?: string;
   vibeCheck?: VibeCheck;
 }) {
@@ -279,7 +284,7 @@ export function RepliesScreen({
               <Image
                 accessibilityIgnoresInvertColors
                 resizeMode="cover"
-                source={STAGE_BACKDROP}
+                source={stageBackdrop}
                 style={styles.stageBackdrop}
               />
               <View style={styles.stageScreenshot}>
@@ -321,6 +326,7 @@ export function RepliesScreen({
             </View>
           ) : null}
           <RepliesContent
+            compactText={compactReplies}
             copyEvent={copyEvent}
             isGenerating={isGeneratingReplies}
             lastGeneratedReplyId={lastGeneratedReplyId}
@@ -362,9 +368,7 @@ export function RepliesScreen({
       >
         <BlurView
           blurReductionFactor={1}
-          blurMethod={
-            Platform.OS === "android" ? "dimezisBlurView" : undefined
-          }
+          blurMethod={Platform.OS === "android" ? "dimezisBlurView" : undefined}
           intensity={20}
           pointerEvents="none"
           style={StyleSheet.absoluteFill}

@@ -822,6 +822,8 @@ type RepliesContentProps = {
   showTypingIndicator?: boolean;
   // Analytics event sent when a card is copied.
   copyEvent?: string;
+  // 16 px card text instead of 22 (Start Conversation's openers).
+  compactText?: boolean;
 };
 
 export function RepliesContent({
@@ -838,6 +840,7 @@ export function RepliesContent({
   showTypingIndicator = false,
   maxReplies,
   copyEvent = "reply_copied",
+  compactText = false,
 }: RepliesContentProps) {
   const [copiedReplyId, setCopiedReplyId] = useState<string | null>(null);
   const [copyAnimationVersion, setCopyAnimationVersion] = useState(0);
@@ -884,6 +887,7 @@ export function RepliesContent({
       {displayedReplies.map((reply, index) => (
         <ReplyCard
           animateEntry={reply.id === lastGeneratedReplyId}
+          compactText={compactText}
           copyAnimationVersion={copyAnimationVersion}
           copied={copiedReplyId === reply.id}
           key={reply.id}
@@ -1075,6 +1079,7 @@ function useActionButtonPressAnimation() {
 
 function ReplyCard({
   animateEntry = false,
+  compactText = false,
   copyAnimationVersion,
   copied,
   onCopy,
@@ -1084,6 +1089,7 @@ function ReplyCard({
   reply,
 }: {
   animateEntry?: boolean;
+  compactText?: boolean;
   copyAnimationVersion: number;
   copied: boolean;
   onCopy: () => void;
@@ -1138,6 +1144,7 @@ function ReplyCard({
     >
       {presentation === "mainFeed" ? (
         <MainFeedReplyCard
+          compactText={compactText}
           copied={copied}
           copyAnimationVersion={copyAnimationVersion}
           onCopy={onCopy}
@@ -1185,11 +1192,13 @@ function ReplyCard({
 }
 
 function MainFeedReplyCard({
+  compactText,
   copied,
   copyAnimationVersion,
   onCopy,
   reply,
 }: {
+  compactText: boolean;
   copied: boolean;
   copyAnimationVersion: number;
   onCopy: () => void;
@@ -1253,7 +1262,13 @@ function MainFeedReplyCard({
               ]}
             />
           </View>
-          <Text maxFontSizeMultiplier={1.2} style={styles.mainFeedReplyText}>
+          <Text
+            maxFontSizeMultiplier={1.2}
+            style={[
+              styles.mainFeedReplyText,
+              compactText && styles.mainFeedReplyTextCompact,
+            ]}
+          >
             {reply.text || "Reply unavailable"}
           </Text>
         </View>
@@ -1424,7 +1439,7 @@ export function ToneBottomSheet({
 }) {
   return (
     <FloatingSheet
-      borderColor={colors.stone900}
+      borderColor={colors.neutral900}
       bottomPadding={20}
       cornerRadius={40}
       horizontalPadding={20}
@@ -1508,7 +1523,7 @@ const styles = StyleSheet.create({
   },
   stickyToneSelector: {
     alignItems: "center",
-    backgroundColor: colors.stone600,
+    backgroundColor: colors.neutral600,
     // The shared toneSelector style has a border and a fixed width; in the
     // sticky bar the button hugs its content instead.
     borderWidth: 0,
@@ -1521,7 +1536,7 @@ const styles = StyleSheet.create({
     width: "auto",
   },
   stickyToneSelectorShadow: {
-    backgroundColor: colors.stone600,
+    backgroundColor: colors.neutral600,
     borderRadius: STICKY_ACTION_BUTTON.radius,
     elevation: 4,
     shadowColor: "#000000",
@@ -1547,7 +1562,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   mainFeedReplyCard: {
-    backgroundColor: colors.stone900,
+    backgroundColor: colors.neutral900,
     borderRadius: 14,
     borderWidth: 1,
     overflow: "hidden",
@@ -1574,8 +1589,10 @@ const styles = StyleSheet.create({
   },
   mainFeedReplyText: {
     ...typography.replyText,
-    color: colors.stone50,
+    color: colors.neutral50,
   },
+  // Start Conversation's openers (Figma 6940:161): 16 px.
+  mainFeedReplyTextCompact: { fontSize: 16 },
   mainFeedToneChip: {
     alignItems: "center",
     borderRadius: 20,
@@ -1676,7 +1693,7 @@ const styles = StyleSheet.create({
   // ellipse just left of the middle, 287 px down, when open.
   inlineVibeBottomGlow: { left: -170, top: 2 },
   inlineVibeCard: {
-    backgroundColor: colors.stone950,
+    backgroundColor: colors.neutral950,
     borderColor: surfaces.vibeCheckBorder,
     borderRadius: 14,
     borderWidth: 1,
@@ -1772,7 +1789,7 @@ const styles = StyleSheet.create({
   },
   inlineVibeSummary: {
     ...typography.summaryMedium16,
-    color: colors.stone50,
+    color: colors.neutral50,
     lineHeight: 20,
     marginTop: 12,
   },
@@ -1959,7 +1976,7 @@ const styles = StyleSheet.create({
   // 10 px between them. The 1 px border sits inside the 12 px padding.
   toneOption: {
     alignItems: "center",
-    backgroundColor: colors.stone700,
+    backgroundColor: colors.neutral700,
     // Transparent when not selected so a selected row does not change height.
     borderColor: "transparent",
     borderRadius: 12,
@@ -1977,11 +1994,11 @@ const styles = StyleSheet.create({
   },
   toneOptionText: {
     ...typography.titleSemibold16,
-    color: colors.stone200,
+    color: colors.neutral200,
     fontSize: 22,
     lineHeight: 27,
   },
-  toneOptionTextSelected: { color: colors.stone50 },
+  toneOptionTextSelected: { color: colors.neutral50 },
   toneOptions: { gap: 10, width: "100%" },
   toneSheetContent: {
     gap: 20,
@@ -1990,7 +2007,7 @@ const styles = StyleSheet.create({
   },
   toneSheetTitle: {
     ...typography.titleSemibold16,
-    color: colors.stone200,
+    color: colors.neutral200,
     fontSize: 22,
     lineHeight: 28,
     textAlign: "center",

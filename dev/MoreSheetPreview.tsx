@@ -19,7 +19,7 @@ export function MoreSheetPreview() {
       }}
     >
       <Pressable accessibilityRole="button" onPress={() => setVisible(true)}>
-        <Text style={{ ...typography.titleSemibold16, color: colors.stone200 }}>
+        <Text style={{ ...typography.titleSemibold16, color: colors.neutral200 }}>
           Open More
         </Text>
       </Pressable>

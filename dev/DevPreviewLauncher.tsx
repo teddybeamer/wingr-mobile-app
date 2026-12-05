@@ -114,19 +114,19 @@ const styles = StyleSheet.create({
   barButton: { minWidth: 56 },
   barButtonText: { color: colors.blue400, fontSize: 15 },
   barTitle: {
-    color: colors.stone200,
+    color: colors.neutral200,
     flex: 1,
     fontSize: 15,
     textAlign: "center",
   },
   chip: {
-    backgroundColor: colors.stone800,
+    backgroundColor: colors.neutral800,
     borderRadius: 14,
     paddingHorizontal: 12,
     paddingVertical: 6,
   },
   chipActive: { backgroundColor: colors.primaryBlue },
-  chipText: { color: colors.stone50, fontSize: 13 },
+  chipText: { color: colors.neutral50, fontSize: 13 },
   frame: {
     alignSelf: "stretch",
     backgroundColor: colors.background,
@@ -137,14 +137,14 @@ const styles = StyleSheet.create({
   // Room at the bottom so the last entry clears the home indicator.
   list: { gap: 8, padding: 16, paddingBottom: 48 },
   listItem: {
-    backgroundColor: colors.stone900,
+    backgroundColor: colors.neutral900,
     borderRadius: 12,
     padding: 16,
   },
-  listItemText: { color: colors.stone50, fontSize: 15 },
+  listItemText: { color: colors.neutral50, fontSize: 15 },
   overlay: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: colors.stone950,
+    backgroundColor: colors.neutral950,
     zIndex: 1000,
   },
   pill: {
@@ -159,7 +159,7 @@ const styles = StyleSheet.create({
     zIndex: 1000,
   },
   pillText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
-  stage: { backgroundColor: colors.stone800, flex: 1 },
+  stage: { backgroundColor: colors.neutral800, flex: 1 },
   stageContent: { flexGrow: 1 },
   widths: {
     flexDirection: "row",

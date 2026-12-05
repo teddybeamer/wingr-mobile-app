@@ -2,9 +2,15 @@ import { useState } from "react";
 
 import { TheAngleCard } from "../components/conversation/TheAngleCard";
 import { ReplyLoadingScreen } from "../components/conversation/ReplyLoadingScreen";
-import { START_CONVERSATION_HERO_IMAGE } from "../lib/choose-hero";
+import {
+  START_CONVERSATION_HERO_IMAGE,
+  START_STAGE_BACKDROP_IMAGE,
+} from "../lib/choose-hero";
 import { PROFILE_LOADING_CHAT_MESSAGES } from "../lib/loading-chat";
-import { ChooseScreenshotScreen } from "../screens/ChooseScreenshotScreen";
+import {
+  ChooseScreenshotScreen,
+  START_CONVERSATION_CARD,
+} from "../screens/ChooseScreenshotScreen";
 import { RepliesScreen } from "../screens/RepliesScreen";
 import { ScreenshotChosenScreen } from "../screens/ScreenshotChosenScreen";
 import { MOCK_ANGLE, MOCK_OPENERS } from "./mocks";
@@ -18,6 +24,8 @@ export function StartChoosePreview() {
     <ChooseScreenshotScreen
       body="Upload their profile, a post or any photo of them. We’ll find something worth starting a conversation about."
       heading="Let’s break the ice"
+      bodyStyle={START_CONVERSATION_CARD.body}
+      cardStyle={START_CONVERSATION_CARD.card}
       heroImage={START_CONVERSATION_HERO_IMAGE}
       onBack={() => {}}
       onChooseScreenshot={() => {}}
@@ -44,6 +52,7 @@ export function StartChosenPreview({
       }
       revealToken={revealToken}
       selectedScreenshotUri={sampleScreenshotUri("profile")}
+      stageBackdrop={START_STAGE_BACKDROP_IMAGE}
       title="Start Conversation"
     />
   );
@@ -88,6 +97,8 @@ export function OpenersScreenPreview({
   return (
     <RepliesScreen
       actionLabel="Get Opener"
+      compactReplies
+      stageBackdrop={START_STAGE_BACKDROP_IMAGE}
       insight={<TheAngleCard angle={MOCK_ANGLE} />}
       isGeneratingReplies={generating}
       lastGeneratedReplyId={null}

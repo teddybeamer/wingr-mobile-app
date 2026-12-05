@@ -229,7 +229,7 @@ function TipsPage({
           onPress={onBack}
           style={styles.tipsBack}
         >
-          <ArrowLeft color={colors.stone950} size={iconSizes.lg} />
+          <ArrowLeft color={colors.neutral950} size={iconSizes.lg} />
         </TouchableOpacity>
         <Text
           accessibilityRole="header"
@@ -275,7 +275,7 @@ function TipsPage({
           label={primaryLabel}
           leading={
             showPickerIcon ? (
-              <GalleryAdd color={colors.stone50} size={iconSizes.md} />
+              <GalleryAdd color={colors.neutral50} size={iconSizes.md} />
             ) : undefined
           }
           onPress={onPrimary}
@@ -324,7 +324,7 @@ const styles = StyleSheet.create({
   badge: { bottom: -4, position: "absolute", right: -4 },
   buttons: { gap: spacing.sm },
   divider: {
-    backgroundColor: colors.stone300,
+    backgroundColor: colors.neutral300,
     height: StyleSheet.hairlineWidth * 2,
     marginHorizontal: 20,
   },
@@ -339,13 +339,13 @@ const styles = StyleSheet.create({
   errorTitle: { ...typography.h2, color: "#000000" },
   hero: {
     aspectRatio: 273 / 163,
-    backgroundColor: colors.stone500,
+    backgroundColor: colors.neutral500,
     borderRadius: radii.lg,
     overflow: "hidden",
     width: "100%",
   },
   heroImage: { height: "100%", width: "100%" },
-  tipBody: { ...typography.body, color: colors.stone800 },
+  tipBody: { ...typography.body, color: colors.neutral800 },
   tipCopy: { flex: 1, gap: spacing.md, justifyContent: "center" },
   tipIllustration: { height: 100, width: 110 },
   tipImage: { borderRadius: radii.lg, height: 100, width: 110 },
@@ -370,7 +370,7 @@ const styles = StyleSheet.create({
   tipsPage: { gap: spacing.xs },
   tipsTitle: {
     ...typography.titleSemibold16,
-    color: colors.stone950,
+    color: colors.neutral950,
     flexShrink: 1,
   },
 });

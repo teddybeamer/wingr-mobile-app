@@ -23,7 +23,7 @@ const EXIT_DURATION = 180;
 const DIALOG_GUTTER = 32;
 const DIALOG_MAX_WIDTH = 400;
 // Everything behind the dialog is blurred (the Figma "background blur"), with a
-// faint stone/900 layer on top. Tune the strength here.
+// faint neutral/900 layer on top. Tune the strength here.
 const BLUR_INTENSITY = 30;
 
 const AnimatedBlurView = Animated.createAnimatedComponent(BlurView);

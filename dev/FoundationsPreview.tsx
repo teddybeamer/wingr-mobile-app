@@ -112,17 +112,17 @@ export function FoundationsPreview() {
 
 const styles = StyleSheet.create({
   asset: { height: 200, width: "100%" },
-  caption: { color: colors.stone400, fontSize: 11 },
+  caption: { color: colors.neutral400, fontSize: 11 },
   content: { gap: 12, padding: layout.pageGutter, paddingBottom: 48 },
   heading: {
     ...typography.h2,
-    color: colors.stone300,
+    color: colors.neutral300,
     marginTop: 16,
   },
-  light: { color: colors.stone50 },
-  muted: { color: colors.stone400 },
+  light: { color: colors.neutral50 },
+  muted: { color: colors.neutral400 },
   radiusBox: {
-    backgroundColor: colors.stone700,
+    backgroundColor: colors.neutral700,
     height: 56,
     width: 56,
   },
@@ -131,11 +131,11 @@ const styles = StyleSheet.create({
   specimen: { gap: 4 },
   swatch: { gap: 4, width: 72 },
   swatchChip: {
-    borderColor: colors.stone700,
+    borderColor: colors.neutral700,
     borderRadius: 8,
     borderWidth: StyleSheet.hairlineWidth,
     height: 36,
   },
-  swatchLabel: { color: colors.stone400, fontSize: 10 },
+  swatchLabel: { color: colors.neutral400, fontSize: 10 },
   swatches: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
 });

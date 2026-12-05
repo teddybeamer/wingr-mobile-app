@@ -1,15 +1,21 @@
-// Values come from the "Wingr" Figma variables (stone palette) plus the raw
-// fills the Get Replies redesign uses without a variable.
+// Values come from the "Wingr" Figma variables plus the raw fills the redesign
+// uses without a variable. The screens use Tailwind's neutral greys; the stone
+// palette (the earlier design) is kept only for anything not yet moved over.
 export const colors = {
   background: "#080808",
   primaryBlue: "#1970FD",
 
   neutral50: "#FAFAFA",
+  neutral100: "#F5F5F5",
   neutral200: "#E5E5E5",
   neutral300: "#D4D4D4",
   neutral400: "#A3A3A3",
   neutral500: "#737373",
+  neutral600: "#525252",
+  neutral700: "#404040",
   neutral800: "#262626",
+  neutral900: "#171717",
+  neutral950: "#0A0A0A",
 
   stone50: "#FAFAF9",
   stone100: "#F5F5F4",
@@ -68,15 +74,15 @@ export const colors = {
 // Fills the design uses as raw rgba values rather than variables.
 export const surfaces = {
   actionBar: "rgba(38, 38, 38, 0.5)",
-  // Layer behind the dialogs: stone/900 at 30%, on top of a background blur.
-  dialogBackdrop: "rgba(28, 25, 23, 0.3)",
+  // Layer behind the dialogs: neutral/900 at 30%, on top of a background blur.
+  dialogBackdrop: "rgba(23, 23, 23, 0.3)",
   cardShadow: "rgba(0, 0, 0, 0.25)",
   // Selected row in the Choose Tone sheet: blue/950 at 50 %.
   toneSelected: "rgba(23, 37, 84, 0.5)",
-  iconChip: "rgba(28, 25, 23, 0.35)",
+  iconChip: "rgba(23, 23, 23, 0.8)",
   vibeCheckBorder: "rgba(49, 46, 129, 0.5)",
-  // Popup card: Figma uses #f5f5f4 as a raw fill, same value as stone100.
-  dialog: "#F5F5F4",
+  // Popup card: neutral/100.
+  dialog: "#F5F5F5",
 } as const;
 
 export type ColorToken = keyof typeof colors;
