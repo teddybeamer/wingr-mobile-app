@@ -326,7 +326,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   backdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: colors.stone950,
   },
   card: {
@@ -336,7 +336,7 @@ const styles = StyleSheet.create({
     padding: CARD_PADDING,
   },
   cardBackground: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: colors.stone500,
     borderRadius: 22,
   },
@@ -356,7 +356,7 @@ const styles = StyleSheet.create({
   },
   headerSpacer: { height: HEADER_HEIGHT, width: HEADER_HEIGHT },
   scrim: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     paddingHorizontal: spacing.xl,
   },
   title: {

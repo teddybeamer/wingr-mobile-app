@@ -149,7 +149,7 @@ export function DialogModal({
       visible={presented}
     >
       <AnimatedBlurView
-        experimentalBlurMethod="dimezisBlurView"
+        blurMethod="dimezisBlurView"
         intensity={blurProgress.interpolate({
           inputRange: [0, 1],
           outputRange: [0, BLUR_INTENSITY],
@@ -218,13 +218,13 @@ export function DialogModal({
 
 const styles = StyleSheet.create({
   area: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: DIALOG_GUTTER,
   },
   backdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: surfaces.dialogBackdrop,
   },
   content: { padding: spacing.md },

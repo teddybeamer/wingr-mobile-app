@@ -143,7 +143,7 @@ const styles = StyleSheet.create({
   },
   listItemText: { color: colors.stone50, fontSize: 15 },
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: colors.stone950,
     zIndex: 1000,
   },

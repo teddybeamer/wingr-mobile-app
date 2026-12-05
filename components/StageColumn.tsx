@@ -85,7 +85,7 @@ const styles = StyleSheet.create({
     width: "100%",
   },
   stageFrame: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     borderRadius: radii.lg,
     overflow: "hidden",
   },

@@ -40,6 +40,10 @@ export default {
       ],
       'expo-font',
       'expo-secure-store',
+      'expo-status-bar',
+      // iOS 27 (Xcode 27) requires the UIKit scene lifecycle. SDK 57 opts in
+      // here; SDK 58 and newer include it by default, so this can go then.
+      ['expo-build-properties', { ios: { enableSceneSupport: true } }],
       './plugins/withWingrSplashBackground',
       './plugins/withWingrDeviceCheck',
       './plugins/withWingrIosDeploymentTarget',

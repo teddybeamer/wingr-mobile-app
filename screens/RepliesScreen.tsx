@@ -362,7 +362,7 @@ export function RepliesScreen({
       >
         <BlurView
           blurReductionFactor={1}
-          experimentalBlurMethod={
+          blurMethod={
             Platform.OS === "android" ? "dimezisBlurView" : undefined
           }
           intensity={20}
@@ -407,7 +407,7 @@ const styles = StyleSheet.create({
     shadowRadius: 6,
   },
   actionBarTint: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: surfaces.actionBar,
   },
   conversation: { gap: spacing.lg, width: "100%" },
@@ -432,7 +432,7 @@ const styles = StyleSheet.create({
     width: "100%",
   },
   stageScreenshot: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     paddingBottom: STAGE_PADDING.bottom,
     paddingHorizontal: STAGE_PADDING.horizontal,
     paddingTop: STAGE_PADDING.top,

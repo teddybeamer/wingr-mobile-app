@@ -1,5 +1,3 @@
-import "./global.css";
-
 import { PostHogProvider } from "posthog-react-native";
 import { posthog } from "./lib/posthog";
 import { StatusBar } from "expo-status-bar";

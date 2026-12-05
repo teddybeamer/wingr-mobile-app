@@ -295,7 +295,7 @@ const styles = StyleSheet.create({
     padding: spacing.xl,
   },
   empty: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: "center",
     justifyContent: "center",
     padding: spacing.xxl,
@@ -312,7 +312,7 @@ const styles = StyleSheet.create({
   },
   screen: { backgroundColor: colors.background, flex: 1 },
   screenshotArea: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     paddingBottom: STAGE_PADDING.bottom,
     paddingHorizontal: STAGE_PADDING.horizontal,
     paddingTop: STAGE_PADDING.top,

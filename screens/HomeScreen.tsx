@@ -380,7 +380,7 @@ const styles = StyleSheet.create({
   // Fills the card explicitly: the card's height comes from aspectRatio/flex,
   // and a flex:1 child would collapse to its in-flow content (the icon chip).
   cardClip: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     borderRadius: radii.lg,
     overflow: "hidden",
   },

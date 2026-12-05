@@ -35,9 +35,9 @@ export function LaunchSplash({ onFinish }: LaunchSplashProps) {
 
 const styles = StyleSheet.create({
   container: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: "#1970FD",
     zIndex: 100,
   },
-  animation: StyleSheet.absoluteFillObject,
+  animation: StyleSheet.absoluteFill,
 });
