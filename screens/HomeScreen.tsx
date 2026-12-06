@@ -37,6 +37,7 @@ import {
   TAB_BAR_SIDE_INSET,
   TabBar,
   type TabBarLook,
+  resolveTabBarLook,
   useTabBarOverhang,
 } from "../components/TabBar";
 import { MoreButton } from "../components/MoreButton";
@@ -275,8 +276,9 @@ export function HomeScreen({
   // Room under the last card so it can scroll clear of the tab bar.
   // The full-width bar sits on the physical bottom edge, hanging this far
   // below the screen; the floating pill sits above the safe area.
-  const tabBarOverhang = useTabBarOverhang();
-  const fullWidthTabBar = tabBarLook === "fullWidth";
+  const screenBottom = useTabBarOverhang();
+  const tabBarOverhang = screenBottom.overhang;
+  const fullWidthTabBar = resolveTabBarLook(tabBarLook) === "fullWidth";
   const cardsBottomPadding =
     (fullWidthTabBar
       ? Math.max(0, tabBarHeight - tabBarOverhang)
@@ -313,7 +315,11 @@ export function HomeScreen({
   });
 
   return (
-    <View style={styles.screen}>
+    <View
+      onLayout={screenBottom.onLayout}
+      ref={screenBottom.ref}
+      style={styles.screen}
+    >
       {/* Logo, quote bubble and More (Figma 6940:468). */}
       <View style={styles.header}>
         <Animated.View style={getLogoRevealStyle(reveals[LOGO])}>

@@ -27,7 +27,7 @@ import type { ConversationFlowError } from "../hooks/useConversationFlow";
 import type { OpenerFlowError } from "../hooks/useOpenerFlow";
 import { STAGE_BACKDROP_IMAGE } from "../lib/choose-hero";
 import { getReplyErrorPresentation } from "../lib/reply-limit";
-import { colors, layout, radii, spacing, surfaces } from "../theme";
+import { colors, layout, radii, spacing } from "../theme";
 import type { ReplyTone, SuggestedReply, VibeCheck } from "../types/wingr";
 
 // Figma: the stage is 328 x 208 with the screenshot (83.6 x 182) 11 px from its
@@ -379,7 +379,6 @@ export function RepliesScreen({
         }}
         padding={spacing.sm}
         style={styles.actionBarPosition}
-        tint={surfaces.actionBar}
       >
         <ReplyActionBar
           isGenerating={isGeneratingReplies}

@@ -29,28 +29,29 @@ const LiquidGlassView =
     : null;
 export const LIQUID_GLASS_AVAILABLE = LiquidGlassView !== null;
 
+// Frosted fallback: a blur under a neutral/700 wash, so on the near-black
+// background it reads as a raised surface (about neutral/800) rather than
+// disappearing, with a faint light rim like the edge of glass.
+const FROSTED_BLUR_INTENSITY = 40;
+const FROSTED_TINT = "rgba(64, 64, 64, 0.55)";
+const FROSTED_RIM = "rgba(255, 255, 255, 0.12)";
+
 // A pill floating over content: Apple's Liquid Glass where the phone has it,
-// otherwise a frosted blur with a translucent tint and a soft shadow. Shared by
-// the Replies action bar and the tab bar so they read as one family.
+// otherwise a frosted pill with a soft shadow. Shared by the Replies action bar
+// and the tab bar so they read as one family.
 export function FloatingBar({
-  blurIntensity = 20,
   children,
   glass = true,
   onLayout,
   padding,
   style,
-  tint,
 }: {
-  // Frosted fallback only: how strong the blur is.
-  blurIntensity?: number;
   children: ReactNode;
   // false forces the frosted pill (to compare the two in the dev preview).
   glass?: boolean;
   onLayout?: (event: LayoutChangeEvent) => void;
   padding: number;
   style?: StyleProp<ViewStyle>;
-  // Frosted fallback only: the fill over the blur.
-  tint: string;
 }) {
   if (glass && LiquidGlassView) {
     return (
@@ -74,14 +75,14 @@ export function FloatingBar({
       <BlurView
         blurMethod={Platform.OS === "android" ? "dimezisBlurView" : undefined}
         blurReductionFactor={1}
-        intensity={blurIntensity}
+        intensity={FROSTED_BLUR_INTENSITY}
         pointerEvents="none"
         style={StyleSheet.absoluteFill}
         tint="dark"
       />
       <View
         pointerEvents="none"
-        style={[StyleSheet.absoluteFill, { backgroundColor: tint }]}
+        style={[StyleSheet.absoluteFill, styles.frostedTint]}
       />
       {children}
     </View>
@@ -89,9 +90,12 @@ export function FloatingBar({
 }
 
 const styles = StyleSheet.create({
+  frostedTint: { backgroundColor: FROSTED_TINT },
   glass: { borderRadius: 30 },
   shell: {
+    borderColor: FROSTED_RIM,
     borderRadius: 30,
+    borderWidth: 1,
     elevation: 6,
     overflow: "hidden",
     shadowColor: "#000000",

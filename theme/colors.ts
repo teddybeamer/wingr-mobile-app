@@ -73,7 +73,6 @@ export const colors = {
 
 // Fills the design uses as raw rgba values rather than variables.
 export const surfaces = {
-  actionBar: "rgba(38, 38, 38, 0.5)",
   // Layer behind the dialogs: neutral/900 at 30%, on top of a background blur.
   dialogBackdrop: "rgba(23, 23, 23, 0.3)",
   cardShadow: "rgba(0, 0, 0, 0.25)",

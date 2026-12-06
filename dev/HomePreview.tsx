@@ -1,17 +1,21 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
-import { LIQUID_GLASS_AVAILABLE, type TabBarLook } from "../components/TabBar";
+import {
+  LIQUID_GLASS_AVAILABLE,
+  resolveTabBarLook,
+  type TabBarLook,
+} from "../components/TabBar";
 import { HomeScreen } from "../screens/HomeScreen";
 import { colors } from "../theme";
 
-const TAB_BAR_LOOKS: { label: string; look: TabBarLook }[] = [
+// Without Liquid Glass in the build, "glass" shows the frosted pill.
+const TAB_BAR_LOOKS: { label: string; look: "glass" | "fullWidth" }[] = [
   {
     label: LIQUID_GLASS_AVAILABLE ? "Liquid Glass" : "Glass (rebuild)",
-    look: "auto",
+    look: "glass",
   },
-  { label: "Frosted pill", look: "frosted" },
-  { label: "Full width", look: "fullWidth" },
+  { label: "Fallback", look: "fullWidth" },
 ];
 
 // Kept between Home previews, so the chosen look stays while browsing them.
@@ -37,6 +41,7 @@ export function HomePreview({
         key={replayCount}
         onAccountDeleted={async () => {}}
         onGetReplies={() => {}}
+        onStartConversation={() => {}}
         onRevealStarted={(token) =>
           setRevealToken((current) => (current === token ? null : current))
         }
@@ -47,7 +52,7 @@ export function HomePreview({
       <View pointerEvents="box-none" style={styles.controls}>
         <View style={styles.switch}>
           {TAB_BAR_LOOKS.map(({ label, look }) => {
-            const selected = look === tabBarLook;
+            const selected = look === resolveTabBarLook(tabBarLook);
             return (
               <Pressable
                 accessibilityRole="button"

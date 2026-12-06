@@ -1,28 +1,39 @@
 import { ChatRound, HomeAngle, Play } from "@solar-icons/react-native/Linear";
 import { BlurView } from "expo-blur";
 import * as Haptics from "expo-haptics";
-import type { ComponentType, ReactNode } from "react";
+import { type ComponentType, type ReactNode, useRef, useState } from "react";
 import {
+  type LayoutChangeEvent,
   Platform,
   Pressable,
   type StyleProp,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
   type ViewStyle,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { colors, fontFamilies, iconSizes, layout } from "../theme";
-import { FLOATING_BAR_BOTTOM, FloatingBar } from "./FloatingBar";
+import {
+  FLOATING_BAR_BOTTOM,
+  FloatingBar,
+  LIQUID_GLASS_AVAILABLE,
+} from "./FloatingBar";
 
-export { LIQUID_GLASS_AVAILABLE } from "./FloatingBar";
+export { LIQUID_GLASS_AVAILABLE };
 
 export type AppTab = "home" | "openers" | "replies";
 
-// "auto": Liquid Glass where the phone has it, otherwise the frosted pill.
-// "frosted" and "fullWidth" are for comparing looks in the dev UI preview.
-export type TabBarLook = "auto" | "frosted" | "fullWidth";
+// "auto": the Liquid Glass pill where the phone has it, otherwise the
+// full-width bar. "glass" and "fullWidth" force one (dev UI preview).
+export type TabBarLook = "auto" | "glass" | "fullWidth";
+
+export function resolveTabBarLook(look: TabBarLook): "glass" | "fullWidth" {
+  if (look !== "auto") return look;
+  return LIQUID_GLASS_AVAILABLE ? "glass" : "fullWidth";
+}
 
 type TabIcon = ComponentType<{ color?: string; size?: number }>;
 
@@ -37,16 +48,32 @@ export const TAB_BAR_BOTTOM = FLOATING_BAR_BOTTOM;
 // Figma 6978:203: 296 wide on a 360 frame, so 32 px in from each edge.
 export const TAB_BAR_SIDE_INSET = layout.pageGutter * 2;
 
-// How far the full-width bar reaches below the screen it sits in. On iOS the
-// app's SafeAreaView stops every screen above the home indicator, and the bar
-// runs on under it to the physical bottom edge; Android is edge to edge.
+// How far below a screen the physical bottom edge is, which is how far the
+// full-width bar has to reach past the screen. Measured rather than assumed:
+// in the app the SafeAreaView stops screens above the home indicator, but the
+// dev UI preview runs to the edge. Attach `ref` and `onLayout` to the screen's
+// root view (one without transforms).
 export function useTabBarOverhang() {
   const insets = useSafeAreaInsets();
-  return Platform.OS === "ios" ? insets.bottom : 0;
+  const { height: windowHeight } = useWindowDimensions();
+  const ref = useRef<View>(null);
+  // Until measured: what the app's SafeAreaView leaves on iOS.
+  const [overhang, setOverhang] = useState(
+    Platform.OS === "ios" ? insets.bottom : 0,
+  );
+  const onLayout = (_event?: LayoutChangeEvent) => {
+    ref.current?.measureInWindow((_x, y, _width, height) => {
+      const next = Math.max(0, Math.round(windowHeight - (y + height)));
+      setOverhang((current) => (current === next ? current : next));
+    });
+  };
+  return { onLayout, overhang, ref };
 }
 
-// Floating bottom navigation (Figma 6978:203) in Apple's Liquid Glass. Shown
-// on Home and on the first two steps of each flow.
+// Bottom navigation, shown on Home and on the first two steps of each flow: a
+// floating Liquid Glass pill (Figma 6978:203) on phones with Liquid Glass, and
+// a full-width blurred bar (Figma 6984:415) everywhere else (older iOS,
+// Android). Where it goes depends on the look: see DockedTabBar and Home.
 export function TabBar({
   active,
   disabled = false,
@@ -64,7 +91,7 @@ export function TabBar({
 }) {
   const insets = useSafeAreaInsets();
   const tabs = showOpeners ? TABS : TABS.filter((tab) => tab.id !== "openers");
-  const fullWidth = look === "fullWidth";
+  const fullWidth = resolveTabBarLook(look) === "fullWidth";
 
   const row = (
     <View
@@ -73,11 +100,7 @@ export function TabBar({
     >
       {tabs.map(({ icon: Icon, id, label }) => {
         const selected = id === active;
-        const color = selected
-          ? colors.primaryBlue
-          : fullWidth
-            ? colors.neutral400
-            : colors.neutral300;
+        const color = selected ? colors.primaryBlue : colors.neutral300;
         return (
           <Pressable
             accessibilityLabel={label}
@@ -94,7 +117,8 @@ export function TabBar({
             }}
             style={({ pressed }) => [
               styles.tab,
-              selected && !fullWidth && styles.tabSelected,
+              fullWidth && styles.tabFullWidth,
+              selected && styles.tabSelected,
               pressed && !selected && styles.tabPressed,
             ]}
           >
@@ -113,7 +137,7 @@ export function TabBar({
   );
 
   if (fullWidth) {
-    // Figma 6978:332: edge to edge, a heavy blur with a faint neutral/950
+    // Figma 6984:415: edge to edge, a heavy blur with a faint neutral/950
     // wash, running on under the home indicator.
     return (
       <View
@@ -146,22 +170,49 @@ export function TabBar({
   }
 
   return (
-    <FloatingBar
-      blurIntensity={40}
-      glass={look === "auto"}
-      padding={BAR_PADDING}
-      style={style}
-      tint="rgba(10, 10, 10, 0.5)"
-    >
+    <FloatingBar padding={BAR_PADDING} style={style}>
       {row}
     </FloatingBar>
   );
 }
 
 // Puts the tab bar at the bottom of a column layout (below a flexing
-// ScrollView), floating where it sits on Home.
-export function DockedTabBar({ children }: { children: ReactNode }) {
-  return <View style={styles.dock}>{children}</View>;
+// ScrollView), where it sits on Home: the pill floats above the safe area, the
+// full-width bar runs on to the bottom edge.
+export function DockedTabBar({
+  children,
+  look = "auto",
+}: {
+  children: ReactNode;
+  look?: TabBarLook;
+}) {
+  const fullWidth = resolveTabBarLook(look) === "fullWidth";
+  const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
+  const ref = useRef<View>(null);
+  // How far the bar reaches past the screen (see useTabBarOverhang). Measured
+  // on the bar itself: its bottom sits `overhang` below the screen's, so the
+  // gap still left to the window's bottom edge is added on.
+  const [overhang, setOverhang] = useState(
+    Platform.OS === "ios" ? insets.bottom : 0,
+  );
+  const handleLayout = () => {
+    if (!fullWidth) return;
+    ref.current?.measureInWindow((_x, y, _width, height) => {
+      const gap = Math.round(windowHeight - (y + height));
+      if (gap === 0) return;
+      setOverhang((current) => Math.max(0, current + gap));
+    });
+  };
+  return (
+    <View
+      onLayout={handleLayout}
+      ref={ref}
+      style={fullWidth ? { marginBottom: -overhang } : styles.dock}
+    >
+      {children}
+    </View>
+  );
 }
 
 const BAR_PADDING = 4;
@@ -191,6 +242,7 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     width: 70,
   },
+  tabFullWidth: { paddingVertical: 2 },
   tabPressed: { opacity: 0.6 },
   // blue/400 at 10 %, like the selected tab in Apple's bar.
   tabSelected: { backgroundColor: "rgba(96, 165, 250, 0.1)" },
