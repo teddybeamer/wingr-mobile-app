@@ -1,16 +1,13 @@
 import { GalleryAdd } from "@solar-icons/react-native/Linear";
 import * as Haptics from "expo-haptics";
-import { useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import {
   Animated,
   Easing,
   type ImageSourcePropType,
-  type StyleProp,
   StyleSheet,
   Text,
-  type TextStyle,
   View,
-  type ViewStyle,
 } from "react-native";
 
 import { ActionButton } from "../components/ActionButton";
@@ -18,6 +15,7 @@ import { FadeInImage } from "../components/FadeInImage";
 import { HeaderBackButton } from "../components/HeaderBackButton";
 import { ScreenHeader, ScreenHeaderTitle } from "../components/ScreenHeader";
 import { StageColumn } from "../components/StageColumn";
+import { DockedTabBar } from "../components/TabBar";
 import { CHOOSE_HERO_IMAGE } from "../lib/choose-hero";
 import { colors, iconSizes, radii, spacing, typography } from "../theme";
 
@@ -30,23 +28,21 @@ const CARD_ENTRY_OFFSET = 8;
 // The first screen of a flow: a hero image and a card that explains what to
 // upload. Get Replies uses the defaults; Start Conversation passes its own.
 export function ChooseScreenshotScreen({
-  body = "Include a few messages and avoid cropping your screenshot.",
-  bodyStyle,
-  cardStyle,
-  heading = "Get better replies with more context",
+  body = "Take a screenshot of your conversation and upload it here. Include a few messages for more personalized replies.",
+  heading = "Upload a chat screenshot",
   heroImage = CHOOSE_HERO_IMAGE,
   onBack,
   onChooseScreenshot,
-  title = "Get Replies",
+  tabBar,
+  title = "Replies",
 }: {
   body?: string;
-  // Start Conversation's card differs slightly from Get Replies' in Figma.
-  bodyStyle?: StyleProp<TextStyle>;
-  cardStyle?: StyleProp<ViewStyle>;
   heading?: string;
   heroImage?: ImageSourcePropType;
   onBack: () => void;
   onChooseScreenshot: () => void;
+  // The app's tab bar, docked at the bottom.
+  tabBar?: ReactNode;
   title?: string;
 }) {
   const entry = useRef(new Animated.Value(0)).current;
@@ -83,15 +79,12 @@ export function ChooseScreenshotScreen({
       />
       <StageColumn
         footer={
-          <Animated.View style={[styles.card, cardStyle, cardEntryStyle]}>
+          <Animated.View style={[styles.card, cardEntryStyle]}>
             <View style={styles.copy}>
               <Text maxFontSizeMultiplier={1.3} style={styles.title}>
                 {heading}
               </Text>
-              <Text
-                maxFontSizeMultiplier={1.3}
-                style={[styles.body, bodyStyle]}
-              >
+              <Text maxFontSizeMultiplier={1.3} style={styles.body}>
                 {body}
               </Text>
             </View>
@@ -112,6 +105,7 @@ export function ChooseScreenshotScreen({
         }
         stage={<FadeInImage source={heroImage} style={styles.stageImage} />}
       />
+      {tabBar ? <DockedTabBar>{tabBar}</DockedTabBar> : null}
     </View>
   );
 }
@@ -134,11 +128,4 @@ const styles = StyleSheet.create({
   copy: { gap: spacing.sm },
   screen: { backgroundColor: colors.background, flex: 1 },
   title: { ...typography.h2, color: colors.neutral200 },
-});
-
-// Start Conversation's card (Figma 6398:1364): 10 px between the copy and the
-// button, 14 px body text.
-export const START_CONVERSATION_CARD = StyleSheet.create({
-  body: { fontSize: 14 },
-  card: { gap: spacing.md },
 });

@@ -1,6 +1,12 @@
 import { ArrowRight, GalleryRemove } from "@solar-icons/react-native/Linear";
 import * as Haptics from "expo-haptics";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   Animated,
   Image,
@@ -20,6 +26,7 @@ import {
   type WindowRect,
 } from "../components/ScreenshotPreviewModal";
 import { StageColumn } from "../components/StageColumn";
+import { DockedTabBar } from "../components/TabBar";
 import { STAGE_BACKDROP_IMAGE } from "../lib/choose-hero";
 import { colors, iconSizes, radii, spacing, typography } from "../theme";
 
@@ -39,7 +46,8 @@ export function ScreenshotChosenScreen({
   revealToken,
   selectedScreenshotUri,
   stageBackdrop = STAGE_BACKDROP_IMAGE,
-  title = "Get Replies",
+  tabBar,
+  title = "Replies",
 }: {
   continueLabel?: string;
   errorMessage?: string | null;
@@ -50,6 +58,8 @@ export function ScreenshotChosenScreen({
   revealToken: number | null;
   selectedScreenshotUri: string | null;
   stageBackdrop?: ImageSourcePropType;
+  // The app's tab bar, docked at the bottom.
+  tabBar?: ReactNode;
   title?: string;
 }) {
   const [isPreviewVisible, setIsPreviewVisible] = useState(false);
@@ -270,6 +280,7 @@ export function ScreenshotChosenScreen({
           </>
         }
       />
+      {tabBar ? <DockedTabBar>{tabBar}</DockedTabBar> : null}
       <ScreenshotPreviewModal
         onClose={() => setIsPreviewVisible(false)}
         onClosed={() => setIsScreenshotHidden(false)}

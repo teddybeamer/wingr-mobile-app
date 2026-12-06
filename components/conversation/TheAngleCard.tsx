@@ -43,7 +43,7 @@ const TOPIC_CHIP_VARIANTS = [
 // worth picking up and how to open. Closed it shows one line of the summary.
 export function TheAngleCard({
   angle,
-  defaultExpanded = true,
+  defaultExpanded = false,
 }: {
   angle: ProfileAngle;
   defaultExpanded?: boolean;

@@ -5,6 +5,7 @@ export const fontFamilies = {
   display: "ClashDisplay",
   displayMedium: "ClashDisplayMedium",
   body: "UncutSansMedium",
+  bodyRegular: "UncutSansRegular",
   bodySemibold: "UncutSansSemibold",
 } as const;
 

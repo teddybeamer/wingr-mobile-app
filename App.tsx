@@ -35,6 +35,7 @@ import type { ReplyTone } from "./types/wingr";
 import { OnboardingFlow } from "./onboarding/OnboardingFlow";
 import { BackButton } from "./components/BackButton";
 import { HomeMoreSheet } from "./components/HomeMoreSheet";
+import { type AppTab, TabBar } from "./components/TabBar";
 import { useConversationFlow } from "./hooks/useConversationFlow";
 import { useOpenerFlow } from "./hooks/useOpenerFlow";
 import { TheAngleCard } from "./components/conversation/TheAngleCard";
@@ -42,6 +43,7 @@ import {
   START_CONVERSATION_HERO_IMAGE,
   START_STAGE_BACKDROP_IMAGE,
 } from "./lib/choose-hero";
+import { START_CONVERSATION_ENABLED } from "./lib/feature-flags";
 import { PROFILE_LOADING_CHAT_MESSAGES } from "./lib/loading-chat";
 import { getReplyErrorPresentation } from "./lib/reply-limit";
 import { ReplyLoadingScreen } from "./components/conversation/ReplyLoadingScreen";
@@ -71,10 +73,7 @@ import {
   useAiConsent,
 } from "./components/AiConsentProvider";
 import { fontFamilies } from "./theme";
-import {
-  ChooseScreenshotScreen,
-  START_CONVERSATION_CARD,
-} from "./screens/ChooseScreenshotScreen";
+import { ChooseScreenshotScreen } from "./screens/ChooseScreenshotScreen";
 import { HomeScreen } from "./screens/HomeScreen";
 import { RepliesScreen } from "./screens/RepliesScreen";
 import { ScreenshotChosenScreen } from "./screens/ScreenshotChosenScreen";
@@ -215,6 +214,9 @@ function WingrApp({ launchSplashVisible }: { launchSplashVisible: boolean }) {
   const [landingRevealToken, setLandingRevealToken] = useState<number | null>(
     null,
   );
+  // Whether Home's next entrance includes the tab bar: only when arriving from
+  // a screen without it (launch, onboarding), not when switching tabs.
+  const [landingTabBarEntrance, setLandingTabBarEntrance] = useState(true);
   const uploadRevealVersionRef = useRef(0);
   const launchGenerationRef = useRef(0);
   const [uploadRevealToken, setUploadRevealToken] = useState<number | null>(
@@ -240,6 +242,7 @@ function WingrApp({ launchSplashVisible }: { launchSplashVisible: boolean }) {
     [FONTS.body]: require("./assets/fonts/ClashGrotesk-Variable.ttf"),
     [FONTS.bodyRegular]: require("./assets/fonts/ClashGrotesk-Regular.ttf"),
     [fontFamilies.body]: require("./assets/fonts/UncutSans-Medium.otf"),
+    [fontFamilies.bodyRegular]: require("./assets/fonts/UncutSans-Regular.otf"),
     [fontFamilies.bodySemibold]: require("./assets/fonts/UncutSans-Semibold.otf"),
   });
 
@@ -270,6 +273,7 @@ function WingrApp({ launchSplashVisible }: { launchSplashVisible: boolean }) {
       if (route === "main" && !landingRevealPlayedRef.current) {
         landingRevealPlayedRef.current = true;
         landingRevealVersionRef.current += 1;
+        setLandingTabBarEntrance(true);
         setLandingRevealToken(landingRevealVersionRef.current);
       }
       setScreen(route === "main" ? "landing" : "onboarding");
@@ -396,10 +400,35 @@ function WingrApp({ launchSplashVisible }: { launchSplashVisible: boolean }) {
     setScreen("upload");
   };
 
-  const playLandingReveal = () => {
+  // entrance: Home is reached from a screen without the tab bar, so the bar
+  // animates in with the rest.
+  const playLandingReveal = (entrance = false) => {
     landingRevealVersionRef.current += 1;
+    setLandingTabBarEntrance(entrance);
     setLandingRevealToken(landingRevealVersionRef.current);
   };
+
+  // The tab bar on Home and on the first two steps of each flow. Each tab
+  // opens the start of its flow.
+  const handleSelectTab = (tab: AppTab) => {
+    if (tab === "home") {
+      // Home remounts, so replay its entrance (the bar itself stays put).
+      playLandingReveal();
+      setScreen("landing");
+    } else if (tab === "replies") {
+      setScreen("choose");
+    } else {
+      setScreen("startChoose");
+    }
+  };
+
+  const renderTabBar = (active: AppTab) => (
+    <TabBar
+      active={active}
+      onSelect={handleSelectTab}
+      showOpeners={START_CONVERSATION_ENABLED}
+    />
+  );
 
   const handleEnterLanding = async () => {
     if (authenticatedUserId) {
@@ -407,7 +436,7 @@ function WingrApp({ launchSplashVisible }: { launchSplashVisible: boolean }) {
     }
     if (!landingRevealPlayedRef.current) {
       landingRevealPlayedRef.current = true;
-      playLandingReveal();
+      playLandingReveal(true);
     }
 
     setScreen("landing");
@@ -563,6 +592,7 @@ function WingrApp({ launchSplashVisible }: { launchSplashVisible: boolean }) {
 
           {screen === "landing" ? (
             <HomeScreen
+              animateTabBar={landingTabBarEntrance}
               holdReveal={launchSplashVisible}
               onGetReplies={() => setScreen("choose")}
               onStartConversation={() => setScreen("startChoose")}
@@ -584,6 +614,7 @@ function WingrApp({ launchSplashVisible }: { launchSplashVisible: boolean }) {
                 setScreen("landing");
               }}
               onChooseScreenshot={handlePickScreenshotForUpload}
+              tabBar={renderTabBar("replies")}
             />
           ) : null}
 
@@ -605,6 +636,7 @@ function WingrApp({ launchSplashVisible }: { launchSplashVisible: boolean }) {
               }}
               revealToken={uploadRevealToken}
               selectedScreenshotUri={selectedScreenshotUri}
+              tabBar={renderTabBar("replies")}
             />
           ) : null}
 
@@ -637,17 +669,16 @@ function WingrApp({ launchSplashVisible }: { launchSplashVisible: boolean }) {
           ) : null}
           {screen === "startChoose" ? (
             <ChooseScreenshotScreen
-              body="Upload their profile, a post or any photo of them. We’ll find something worth starting a conversation about."
-              heading="Let’s break the ice"
-              bodyStyle={START_CONVERSATION_CARD.body}
-              cardStyle={START_CONVERSATION_CARD.card}
+              body="Upload a screenshot of their profile, a post or any photo of them. We’ll find something worth starting a conversation about."
+              heading="Upload a profile screenshot"
               heroImage={START_CONVERSATION_HERO_IMAGE}
               onBack={() => {
                 playLandingReveal();
                 setScreen("landing");
               }}
               onChooseScreenshot={handlePickProfileScreenshot}
-              title="Start Conversation"
+              tabBar={renderTabBar("openers")}
+              title="Openers"
             />
           ) : null}
 
@@ -670,7 +701,8 @@ function WingrApp({ launchSplashVisible }: { launchSplashVisible: boolean }) {
               revealToken={uploadRevealToken}
               selectedScreenshotUri={opener.selectedScreenshotUri}
               stageBackdrop={START_STAGE_BACKDROP_IMAGE}
-              title="Start Conversation"
+              tabBar={renderTabBar("openers")}
+              title="Openers"
             />
           ) : null}
 
@@ -702,7 +734,7 @@ function WingrApp({ launchSplashVisible }: { launchSplashVisible: boolean }) {
               scrollToInsight
               selectedScreenshotUri={opener.selectedScreenshotUri}
               selectedTone={opener.selectedTone}
-              title="Start Conversation"
+              title="Openers"
             />
           ) : null}
 

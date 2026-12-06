@@ -1,9 +1,7 @@
-import { BlurView } from "expo-blur";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   Image,
   type ImageSourcePropType,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,6 +9,7 @@ import {
 } from "react-native";
 
 import { FittedScreenshot } from "../components/FittedScreenshot";
+import { FLOATING_BAR_BOTTOM, FloatingBar } from "../components/FloatingBar";
 import { HeaderBackButton } from "../components/HeaderBackButton";
 import { ScreenHeader, ScreenHeaderTitle } from "../components/ScreenHeader";
 import {
@@ -38,7 +37,7 @@ const STAGE_PADDING = { bottom: 15, horizontal: 16, top: 11 } as const;
 
 const REPLIES_SCREEN = {
   // Space between the bottom of the screen and the action bar.
-  actionBarBottomOffset: spacing.xl,
+  actionBarBottomOffset: FLOATING_BAR_BOTTOM,
   actionBarFallbackHeight: 56,
   actionBarScrollGap: 24,
   revealGap: 16,
@@ -70,7 +69,7 @@ export function RepliesScreen({
   selectedScreenshotUri,
   selectedTone,
   stageBackdrop = STAGE_BACKDROP_IMAGE,
-  title = "Get Replies",
+  title = "Replies",
   vibeCheck,
 }: {
   actionLabel?: string;
@@ -103,6 +102,7 @@ export function RepliesScreen({
   const scrollViewRef = useRef<ScrollView>(null);
   const scrollOffsetRef = useRef(0);
   const scrollViewportHeightRef = useRef(0);
+  const scrollContentHeightRef = useRef(0);
   const actionBarHeightRef = useRef(REPLIES_SCREEN.actionBarFallbackHeight);
   const repliesConversationOffsetYRef = useRef<number | null>(null);
   const repliesContentOffsetYRef = useRef<number | null>(null);
@@ -133,6 +133,12 @@ export function RepliesScreen({
     [],
   );
 
+  const getMaxScrollOffset = () =>
+    Math.max(
+      0,
+      scrollContentHeightRef.current - scrollViewportHeightRef.current,
+    );
+
   // A smooth native scroll that puts the insight card at the top, after
   // `delayMs`. A newer request replaces a pending one.
   const glideToInsight = (delayMs: number) => {
@@ -143,9 +149,13 @@ export function RepliesScreen({
       const conversationY = repliesConversationOffsetYRef.current;
       const insightY = insightOffsetYRef.current;
       if (conversationY === null || insightY === null) return;
-      const y = Math.max(
-        0,
-        conversationY + insightY - REPLIES_SCREEN.insightScrollGap,
+      // Capped at how far the screen can scroll: with the card closed and
+      // few replies, the card may not be able to reach the top. Recording an
+      // offset the scroll never reaches made later reply reveals think the
+      // new reply was already in view.
+      const y = Math.min(
+        getMaxScrollOffset(),
+        Math.max(0, conversationY + insightY - REPLIES_SCREEN.insightScrollGap),
       );
       scrollOffsetRef.current = y;
       scrollViewRef.current?.scrollTo({ animated: true, y });
@@ -264,6 +274,9 @@ export function RepliesScreen({
           scrollViewportHeightRef.current = event.nativeEvent.layout.height;
           revealPendingReply();
         }}
+        onContentSizeChange={(_width, height) => {
+          scrollContentHeightRef.current = height;
+        }}
         onScroll={(event) => {
           scrollOffsetRef.current = event.nativeEvent.contentOffset.y;
         }}
@@ -315,9 +328,9 @@ export function RepliesScreen({
               >
                 {insight ??
                   (vibeCheck ? (
-                    // Open from the start, like Start Conversation's The Angle.
+                    // Closed at first, like Start Conversation's The Angle,
+                    // so the replies are what the user notices first.
                     <VibeCheckCard
-                      defaultExpanded
                       presentation="inlineExpandable"
                       vibeCheck={vibeCheck}
                     />
@@ -360,21 +373,14 @@ export function RepliesScreen({
         </View>
       </ScrollView>
 
-      <View
+      <FloatingBar
         onLayout={(event) => {
           handleActionBarLayout(event.nativeEvent.layout.height);
         }}
-        style={styles.actionBarShell}
+        padding={spacing.sm}
+        style={styles.actionBarPosition}
+        tint={surfaces.actionBar}
       >
-        <BlurView
-          blurReductionFactor={1}
-          blurMethod={Platform.OS === "android" ? "dimezisBlurView" : undefined}
-          intensity={20}
-          pointerEvents="none"
-          style={StyleSheet.absoluteFill}
-          tint="dark"
-        />
-        <View pointerEvents="none" style={styles.actionBarTint} />
         <ReplyActionBar
           isGenerating={isGeneratingReplies}
           onRefreshReplies={onRefreshReplies}
@@ -382,7 +388,7 @@ export function RepliesScreen({
           selectedTone={selectedTone}
           stickyLabel={actionLabel}
         />
-      </View>
+      </FloatingBar>
 
       <ScreenshotPreviewModal
         onClose={() => setIsPreviewVisible(false)}
@@ -397,22 +403,10 @@ export function RepliesScreen({
 }
 
 const styles = StyleSheet.create({
-  actionBarShell: {
+  actionBarPosition: {
     alignSelf: "center",
-    borderRadius: 30,
     bottom: REPLIES_SCREEN.actionBarBottomOffset,
-    elevation: 6,
-    overflow: "hidden",
-    padding: spacing.sm,
     position: "absolute",
-    shadowColor: "#000000",
-    shadowOffset: { height: 4, width: 0 },
-    shadowOpacity: 0.2,
-    shadowRadius: 6,
-  },
-  actionBarTint: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: surfaces.actionBar,
   },
   conversation: { gap: spacing.lg, width: "100%" },
   scrollContent: { paddingHorizontal: layout.pageGutter },

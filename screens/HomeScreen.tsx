@@ -32,6 +32,13 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { PreloadImage } from "../components/FadeInImage";
 import { RevealText, type RevealTextState } from "../components/RevealText";
 import { HomeMoreSheet } from "../components/HomeMoreSheet";
+import {
+  TAB_BAR_BOTTOM,
+  TAB_BAR_SIDE_INSET,
+  TabBar,
+  type TabBarLook,
+  useTabBarOverhang,
+} from "../components/TabBar";
 import { MoreButton } from "../components/MoreButton";
 import { WingrLogoMark } from "../components/WingrLogoMark";
 import { CHOOSE_HERO_IMAGE } from "../lib/choose-hero";
@@ -68,15 +75,25 @@ const REVEAL_DELAYS_MS = {
   cardStagger: 70,
   firstCard: 200,
   quote: 340,
+  // After the last card.
+  tabBar: 70,
 };
 const REVEAL_SPRING = { friction: 11, tension: 150 } as const;
-type RevealIndex = 0 | 1 | 2 | 3;
+type RevealIndex = 0 | 1 | 2 | 3 | 4;
 const LOGO: RevealIndex = 0;
 const BUBBLE: RevealIndex = 1;
 const START_CARD: RevealIndex = 2;
 const REPLIES_CARD: RevealIndex = 3;
+const TAB_BAR: RevealIndex = 4;
+// The floating tab bar sits where the Replies action bar does; the cards
+// scroll clear of it with this gap.
+// How far the card's fade reaches past its bottom and sides.
+const GRADIENT_BLEED = 2;
+const TAB_BAR_SCROLL_GAP = spacing.xl;
+const TAB_BAR_FALLBACK_HEIGHT = 62;
 
 export function HomeScreen({
+  animateTabBar = true,
   holdReveal = false,
   onAccountDeleted,
   onGetReplies,
@@ -84,7 +101,11 @@ export function HomeScreen({
   onRevealStarted,
   revealToken,
   showStartConversation = START_CONVERSATION_ENABLED,
+  tabBarLook = "auto",
 }: {
+  // Whether the tab bar is part of the entrance. Off when the user comes back
+  // from a screen that already shows the bar, so it stays put.
+  animateTabBar?: boolean;
   // While true (the launch splash still covers the app) the entrance waits.
   holdReveal?: boolean;
   onAccountDeleted: () => Promise<void>;
@@ -93,6 +114,8 @@ export function HomeScreen({
   onRevealStarted: (revealToken: number) => void;
   revealToken: number | null;
   showStartConversation?: boolean;
+  // Dev UI preview only: compare tab bar looks.
+  tabBarLook?: TabBarLook;
 }) {
   const insets = useSafeAreaInsets();
   const { height: windowHeight, width: windowWidth } = useWindowDimensions();
@@ -115,7 +138,9 @@ export function HomeScreen({
     new Animated.Value(1),
     new Animated.Value(1),
     new Animated.Value(1),
+    new Animated.Value(1),
   ]).current;
+  const [tabBarHeight, setTabBarHeight] = useState(TAB_BAR_FALLBACK_HEIGHT);
   const [quoteState, setQuoteState] = useState<RevealTextState>(
     revealToken === null ? "shown" : "hidden",
   );
@@ -141,9 +166,12 @@ export function HomeScreen({
       quoteTimerRef.current = null;
     }
     preparedTokenRef.current = revealToken;
-    reveals.forEach((value) => value.setValue(0));
+    reveals.forEach((value, index) => {
+      if (index !== TAB_BAR || animateTabBar) value.setValue(0);
+    });
     setIsInteractive(false);
     setQuoteState("hidden");
+    // animateTabBar is read when a new token arrives; it is set with it.
   }, [revealToken, reveals]);
 
   useEffect(
@@ -180,6 +208,15 @@ export function HomeScreen({
         index,
       })),
     ];
+    if (animateTabBar) {
+      steps.push({
+        delay:
+          REVEAL_DELAYS_MS.firstCard +
+          (cards.length - 1) * REVEAL_DELAYS_MS.cardStagger +
+          REVEAL_DELAYS_MS.tabBar,
+        index: TAB_BAR,
+      });
+    }
 
     animationRef.current = Animated.parallel(
       steps.map(({ delay, index }) =>
@@ -235,11 +272,20 @@ export function HomeScreen({
 
   const cardCount = showStartConversation ? 2 : 1;
   const cardSide = Math.max(0, viewport.width - layout.pageGutter * 2);
+  // Room under the last card so it can scroll clear of the tab bar.
+  // The full-width bar sits on the physical bottom edge, hanging this far
+  // below the screen; the floating pill sits above the safe area.
+  const tabBarOverhang = useTabBarOverhang();
+  const fullWidthTabBar = tabBarLook === "fullWidth";
+  const cardsBottomPadding =
+    (fullWidthTabBar
+      ? Math.max(0, tabBarHeight - tabBarOverhang)
+      : tabBarHeight + TAB_BAR_BOTTOM) + TAB_BAR_SCROLL_GAP;
   const squaresHeight =
     cardCount * cardSide +
     (cardCount - 1) * spacing.xl +
     CARDS_TOP_GAP +
-    spacing.xl;
+    cardsBottomPadding;
   const shareHeight = squaresHeight > viewport.height;
   // Same width the Choose Screenshot stage gets, for the preloaded hero.
   const heroPreloadWidth = Math.max(0, viewport.width - layout.pageGutter * 2);
@@ -297,7 +343,10 @@ export function HomeScreen({
 
       <ScrollView
         bounces={false}
-        contentContainerStyle={styles.cards}
+        contentContainerStyle={[
+          styles.cards,
+          { paddingBottom: cardsBottomPadding },
+        ]}
         onLayout={handleViewportLayout}
         showsVerticalScrollIndicator={false}
       >
@@ -320,10 +369,9 @@ export function HomeScreen({
                 : undefined
             }
             revealStyle={getRevealStyle(reveals[START_CARD])}
-            subtitleAccent="UPLOAD THEIR PROFILE."
-            subtitleRest="WE’LL HELP YOU BREAK THE ICE."
-            subtitleStyle={styles.startSubtitle}
-            title="Start Conversation"
+            subtitleAccent="NOT SURE WHAT TO SAY?"
+            subtitleRest="FIND AN OPENER THAT FEELS LIKE YOU."
+            title="Break the Ice"
           />
         ) : null}
         <HomeCard
@@ -340,12 +388,36 @@ export function HomeScreen({
             onGetReplies();
           }}
           revealStyle={getRevealStyle(reveals[REPLIES_CARD])}
-          subtitleAccent="UPLOAD A CHAT SCREENSHOT."
-          subtitleRest="GET THE PERFECT REPLY."
+          subtitleAccent="THEY TEXTED BACK."
+          subtitleRest="FIND A REPLY THAT FEELS LIKE YOU."
           subtitleStyle={styles.getRepliesSubtitle}
-          title="Get Replies"
+          title="Keep the Vibe Alive"
         />
       </ScrollView>
+      <Animated.View
+        onLayout={({ nativeEvent }) => {
+          const height = Math.round(nativeEvent.layout.height);
+          setTabBarHeight((current) => (current === height ? current : height));
+        }}
+        pointerEvents="box-none"
+        style={[
+          fullWidthTabBar
+            ? [styles.tabBarSlotFullWidth, { bottom: -tabBarOverhang }]
+            : styles.tabBarSlot,
+          getTabBarRevealStyle(reveals[TAB_BAR]),
+        ]}
+      >
+        <TabBar
+          active="home"
+          disabled={!isInteractive}
+          look={tabBarLook}
+          onSelect={(tab) => {
+            if (tab === "replies") onGetReplies();
+            if (tab === "openers") onStartConversation?.();
+          }}
+          showOpeners={showStartConversation && Boolean(onStartConversation)}
+        />
+      </Animated.View>
       <PreloadImage
         height={heroPreloadWidth / layout.stageAspectRatio}
         source={CHOOSE_HERO_IMAGE}
@@ -353,6 +425,25 @@ export function HomeScreen({
       />
     </View>
   );
+}
+
+// The tab bar rises into place from just below.
+function getTabBarRevealStyle(value: Animated.Value) {
+  return {
+    opacity: value.interpolate({
+      extrapolate: "clamp",
+      inputRange: [0, 1],
+      outputRange: [0, 1],
+    }),
+    transform: [
+      {
+        translateY: value.interpolate({
+          inputRange: [0, 1],
+          outputRange: [16, 0],
+        }),
+      },
+    ],
+  };
 }
 
 // The logo pops in from a little smaller.
@@ -424,10 +515,27 @@ function HomeCard({
   revealStyle: object;
   subtitleAccent: string;
   subtitleRest: string;
-  subtitleStyle: TextStyle;
+  subtitleStyle?: TextStyle;
   title: string;
 }) {
   const [pressed, setPressed] = useState(false);
+  // The card's real size, for the fade. A percentage-sized Svg is not redrawn
+  // when the card changes height after mounting (it settles once the scroll
+  // area and tab bar have been measured), which left the bottom uncovered.
+  const [clipSize, setClipSize] = useState<{
+    height: number;
+    width: number;
+  } | null>(null);
+  const handleClipLayout = ({ nativeEvent }: LayoutChangeEvent) => {
+    const { height, width } = nativeEvent.layout;
+    setClipSize((current) =>
+      current &&
+      Math.abs(current.height - height) < 0.5 &&
+      Math.abs(current.width - width) < 0.5
+        ? current
+        : { height, width },
+    );
+  };
 
   // The slot owns the width; the card inside takes its aspect ratio from it.
   // (aspectRatio next to maxWidth on one node derives the height before the
@@ -441,7 +549,10 @@ function HomeCard({
           revealStyle,
         ]}
       >
-        <View style={[styles.cardClip, pressed && styles.cardPressed]}>
+        <View
+          onLayout={handleClipLayout}
+          style={[styles.cardClip, pressed && styles.cardPressed]}
+        >
           <Image
             accessibilityIgnoresInvertColors
             onError={onImageReady}
@@ -451,23 +562,34 @@ function HomeCard({
             style={[styles.cardImage, imageStyle]}
           />
           {/* Figma: neutral/950 0% -> 80% from 64 px down (of 328). */}
-          <Svg height="100%" style={StyleSheet.absoluteFill} width="100%">
-            <Defs>
-              <LinearGradient id="home-card-fade" x1="0" x2="0" y1="0" y2="1">
-                <Stop
-                  offset={64 / 328}
-                  stopColor={colors.neutral950}
-                  stopOpacity={0}
-                />
-                <Stop
-                  offset="1"
-                  stopColor={colors.neutral950}
-                  stopOpacity={0.8}
-                />
-              </LinearGradient>
-            </Defs>
-            <Rect fill="url(#home-card-fade)" height="100%" width="100%" />
-          </Svg>
+          {clipSize ? (
+            <Svg
+              height={clipSize.height + GRADIENT_BLEED}
+              pointerEvents="none"
+              style={styles.cardFade}
+              width={clipSize.width + GRADIENT_BLEED * 2}
+            >
+              <Defs>
+                <LinearGradient id="home-card-fade" x1="0" x2="0" y1="0" y2="1">
+                  <Stop
+                    offset={64 / 328}
+                    stopColor={colors.neutral950}
+                    stopOpacity={0}
+                  />
+                  <Stop
+                    offset="1"
+                    stopColor={colors.neutral950}
+                    stopOpacity={0.8}
+                  />
+                </LinearGradient>
+              </Defs>
+              <Rect
+                fill="url(#home-card-fade)"
+                height={clipSize.height + GRADIENT_BLEED}
+                width={clipSize.width + GRADIENT_BLEED * 2}
+              />
+            </Svg>
+          ) : null}
 
           <View style={styles.cardTop}>
             <View style={styles.iconChip}>
@@ -482,8 +604,12 @@ function HomeCard({
 
           <View pointerEvents="none" style={styles.titleLayer}>
             <View style={styles.titleRow}>
+              {/* Shrinks a little rather than truncating on narrow phones
+                  ("Keep the Vibe Alive" is wider than 320 pt allows). */}
               <Text
+                adjustsFontSizeToFit
                 maxFontSizeMultiplier={1.2}
+                minimumFontScale={0.75}
                 numberOfLines={1}
                 style={styles.title}
               >
@@ -534,6 +660,9 @@ const styles = StyleSheet.create({
   },
   // Fills the card explicitly: the card's height comes from aspectRatio/flex,
   // and a flex:1 child would collapse to its in-flow content (the icon chip).
+  // Overhangs the card (clipped by its rounded corners) so it still covers the
+  // last row of pixels when the card's height is not a whole number of them.
+  cardFade: { left: -GRADIENT_BLEED, position: "absolute", top: 0 },
   cardClip: {
     ...StyleSheet.absoluteFill,
     borderRadius: radii.lg,
@@ -567,7 +696,6 @@ const styles = StyleSheet.create({
   cards: {
     flexGrow: 1,
     gap: spacing.xl,
-    paddingBottom: spacing.xl,
     paddingTop: CARDS_TOP_GAP,
     paddingHorizontal: layout.pageGutter,
   },
@@ -623,8 +751,15 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
     flex: 1,
   },
+  // Floating where the Replies action bar sits.
+  tabBarSlot: {
+    bottom: TAB_BAR_BOTTOM,
+    left: TAB_BAR_SIDE_INSET,
+    position: "absolute",
+    right: TAB_BAR_SIDE_INSET,
+  },
+  tabBarSlotFullWidth: { left: 0, position: "absolute", right: 0 },
   startImage: { height: "134.81%", top: "-21.1%" },
-  startSubtitle: { fontSize: 14 },
   subtitle: {
     ...typography.body,
     color: colors.neutral200,

@@ -7,10 +7,7 @@ import {
   START_STAGE_BACKDROP_IMAGE,
 } from "../lib/choose-hero";
 import { PROFILE_LOADING_CHAT_MESSAGES } from "../lib/loading-chat";
-import {
-  ChooseScreenshotScreen,
-  START_CONVERSATION_CARD,
-} from "../screens/ChooseScreenshotScreen";
+import { ChooseScreenshotScreen } from "../screens/ChooseScreenshotScreen";
 import { RepliesScreen } from "../screens/RepliesScreen";
 import { ScreenshotChosenScreen } from "../screens/ScreenshotChosenScreen";
 import { MOCK_ANGLE, MOCK_OPENERS } from "./mocks";
@@ -22,14 +19,12 @@ import { sampleScreenshotUri } from "./samples";
 export function StartChoosePreview() {
   return (
     <ChooseScreenshotScreen
-      body="Upload their profile, a post or any photo of them. We’ll find something worth starting a conversation about."
-      heading="Let’s break the ice"
-      bodyStyle={START_CONVERSATION_CARD.body}
-      cardStyle={START_CONVERSATION_CARD.card}
+      body="Upload a screenshot of their profile, a post or any photo of them. We’ll find something worth starting a conversation about."
+      heading="Upload a profile screenshot"
       heroImage={START_CONVERSATION_HERO_IMAGE}
       onBack={() => {}}
       onChooseScreenshot={() => {}}
-      title="Start Conversation"
+      title="Openers"
     />
   );
 }
@@ -53,7 +48,7 @@ export function StartChosenPreview({
       revealToken={revealToken}
       selectedScreenshotUri={sampleScreenshotUri("profile")}
       stageBackdrop={START_STAGE_BACKDROP_IMAGE}
-      title="Start Conversation"
+      title="Openers"
     />
   );
 }
@@ -120,7 +115,7 @@ export function OpenersScreenPreview({
       }
       selectedScreenshotUri={sampleScreenshotUri("profile")}
       selectedTone="playful"
-      title="Start Conversation"
+      title="Openers"
     />
   );
 }
