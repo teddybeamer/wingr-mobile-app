@@ -104,6 +104,20 @@ supabase functions deploy ai-conversation-v2 --project-ref <verified-project-ref
 
 Retire v1 only after builds that call it are no longer in use.
 
+### AI consent versions
+
+`_shared/ai-consent.ts` lists every consent text an app in use can show. WiNGR 1.1 and
+newer send theirs in the `x-wingr-ai-consent-version` header; WiNGR 1.0 sends none.
+
+| App | Consent it can give | Get Replies (`ai-conversation-v2`) | Openers (`ai-opener`) |
+| --- | --- | --- | --- |
+| 1.0 | `2026-11-v1` (chat screenshots) | `2026-11-v1` or newer | refused (the app has no Openers) |
+| 1.1 | `2026-12-v1` (also photos and people) | `2026-12-v1` | `2026-12-v1` |
+
+A user who updates from 1.0 is asked again. Deploy `ai-consent`, `ai-conversation-v2` and
+`ai-opener` together and before the app that shows a new text. Remove `2026-11-v1` when
+WiNGR 1.0 is no longer in use, or at once if the recipients change.
+
 ## Contract
 
 The description below is the v1 contract. v2 returns the same fields without `messages`.
@@ -130,6 +144,9 @@ names, tone, counts and duration. The selected local image remains available for
 ## Validation and evaluation
 
 `npm test` runs all unit tests; `npm run typecheck` checks the app and shared backend code.
+`npm run test:db` runs the database tests against the local database only. Start Docker
+Desktop first; run `supabase start` if the local database is not up, and
+`supabase migration up --local` after adding a migration.
 `deno check supabase/functions/ai-conversation/index.ts` checks the runtime entrypoint when Deno is installed.
 
 Deterministic validation checks technical usability: response parsing and completion status,

@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import {
+  AI_CONSENT_VERSION,
+  AI_CONSENT_VERSION_HEADER,
+} from "../supabase/functions/_shared/ai-consent";
 import { ConversationApiError, postJsonToWingrBackend } from "./wingr-api";
 import { input, result } from "../supabase/functions/_shared/test-fixtures";
 import { ConversationError } from "../supabase/functions/_shared/conversation";
@@ -75,6 +79,10 @@ test("app posts the image and selected tone to the sole endpoint once", async (t
         "Bearer user-token",
       );
       assert.equal(new Headers(init.headers).get("apikey"), "publishable-key");
+      assert.equal(
+        new Headers(init.headers).get(AI_CONSENT_VERSION_HEADER),
+        AI_CONSENT_VERSION,
+      );
       assert.ok(init.signal);
       return Response.json(result);
     },

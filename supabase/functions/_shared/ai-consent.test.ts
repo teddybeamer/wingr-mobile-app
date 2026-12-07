@@ -5,11 +5,14 @@ import {
   AI_CONSENT_RECIPIENTS_KEY,
   AI_CONSENT_RECIPIENTS_TEXT,
   AI_CONSENT_VERSION,
+  AI_CONSENT_VERSION_HEADER,
   ConsentVerificationError,
   createSupabaseConsentStore,
   createSupabaseConsentVerifier,
-  isCurrentConsent,
+  consentCovers,
   isProviderCoveredByConsent,
+  LEGACY_AI_CONSENT_VERSION,
+  requiredConsentVersion,
   type ConsentStore,
   type ConsentVerifier,
 } from "./ai-consent.ts";
@@ -34,15 +37,19 @@ test("the consent text names OpenRouter and Google Vertex AI and only those are 
   assert.equal(isProviderCoveredByConsent("anything-else"), false);
 });
 
-test("a consent only counts for the current version and recipients", () => {
-  assert.equal(isCurrentConsent(current), true);
-  assert.equal(isCurrentConsent({ ...current, version: "older" }), false);
+test("by default a consent only counts for the current version and recipients", () => {
+  assert.equal(consentCovers(current), true);
+  assert.equal(consentCovers({ ...current, version: "older" }), false);
   assert.equal(
-    isCurrentConsent({ ...current, recipients: "OpenRouter" }),
+    consentCovers({ ...current, version: LEGACY_AI_CONSENT_VERSION }),
     false,
   );
   assert.equal(
-    isCurrentConsent({ recipients: undefined, version: undefined }),
+    consentCovers({ ...current, recipients: "OpenRouter" }),
+    false,
+  );
+  assert.equal(
+    consentCovers({ recipients: undefined, version: undefined }),
     false,
   );
 });
@@ -104,7 +111,7 @@ test("a database or network failure is an unavailable check, never a missing con
   await assert.rejects(verifier.hasConsent(null), ConsentVerificationError);
 });
 
-test("the store records the server's own version and recipients for the verified user", async () => {
+test("the store records the accepted version and the server's own recipients for the verified user", async () => {
   const bodies: Record<string, unknown>[] = [];
   const urls: string[] = [];
   const store = createSupabaseConsentStore({
@@ -120,7 +127,7 @@ test("the store records the server's own version and recipients for the verified
     serviceRoleKey: "service-role",
     supabaseUrl: "https://project.supabase.co",
   });
-  await store.grant(USER_ID);
+  await store.grant(USER_ID, AI_CONSENT_VERSION);
   await store.withdraw(USER_ID);
   assert.deepEqual(bodies, [
     {
@@ -136,12 +143,17 @@ test("the store records the server's own version and recipients for the verified
   );
 });
 
-function consentRequest(body: unknown, token: string | null = TOKEN) {
+function consentRequest(
+  body: unknown,
+  token: string | null = TOKEN,
+  headers: Record<string, string> = {},
+) {
   return new Request("https://example.test/ai-consent", {
     body: JSON.stringify(body),
     headers: {
       "content-type": "application/json",
       ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...headers,
     },
     method: "POST",
   });
@@ -274,4 +286,113 @@ test("requests without a valid identity, a known action or a working database ar
     (await unavailable.json()).code,
     "consent_verification_unavailable",
   );
+});
+
+test("a newer consent covers an older text, never the other way around", () => {
+  const legacy = { ...current, version: LEGACY_AI_CONSENT_VERSION };
+  assert.equal(consentCovers(legacy, LEGACY_AI_CONSENT_VERSION), true);
+  assert.equal(consentCovers(current, LEGACY_AI_CONSENT_VERSION), true);
+  assert.equal(consentCovers(legacy, AI_CONSENT_VERSION), false);
+  // A version nobody has published never counts, stored or required.
+  assert.equal(consentCovers(current, "unknown"), false);
+  assert.equal(
+    consentCovers({ ...current, version: "unknown" }, LEGACY_AI_CONSENT_VERSION),
+    false,
+  );
+  // Other recipients never count, whatever the version.
+  assert.equal(
+    consentCovers(
+      { recipients: "Somebody Else", version: LEGACY_AI_CONSENT_VERSION },
+      LEGACY_AI_CONSENT_VERSION,
+    ),
+    false,
+  );
+});
+
+test("the required consent follows the text the app shows; an unknown one gets the strictest", () => {
+  const request = (version?: string) =>
+    new Request("https://example.test", {
+      headers:
+        version === undefined ? {} : { [AI_CONSENT_VERSION_HEADER]: version },
+    });
+  // WiNGR 1.0 sends no header.
+  assert.equal(requiredConsentVersion(request()), LEGACY_AI_CONSENT_VERSION);
+  assert.equal(
+    requiredConsentVersion(request(AI_CONSENT_VERSION)),
+    AI_CONSENT_VERSION,
+  );
+  assert.equal(requiredConsentVersion(request("unknown")), AI_CONSENT_VERSION);
+  assert.equal(requiredConsentVersion(request("")), AI_CONSENT_VERSION);
+});
+
+// One user's row, read and written through the real verifier and handler.
+function consentBackend() {
+  let row: { granted: boolean; recipients: string; version: string } | null =
+    null;
+  const options = {
+    getVerifiedUserId: async () => USER_ID,
+    store: {
+      grant: async (_userId: string, version: string) => {
+        row = { granted: true, recipients: AI_CONSENT_RECIPIENTS_KEY, version };
+      },
+      withdraw: async () => {
+        if (row) row.granted = false;
+      },
+    },
+    verifier: createSupabaseConsentVerifier({
+      fetchImpl: (async () =>
+        Response.json(row ?? { granted: false })) as typeof fetch,
+      publishableKey: "publishable",
+      supabaseUrl: "https://project.supabase.co",
+    }),
+  };
+  const send = async (body: unknown, headers?: Record<string, string>) =>
+    (
+      await handleAiConsentRequest(
+        consentRequest(body, TOKEN, headers),
+        options,
+      )
+    ).json();
+  // Exactly what each app sends.
+  const recipients = ["OpenRouter", "Google Vertex AI"];
+  const header = { "x-wingr-ai-consent-version": "2026-12-v1" };
+  return {
+    app10: {
+      accept: () =>
+        send({ action: "accept", recipients, version: "2026-11-v1" }),
+      status: () => send({ action: "status" }),
+      withdraw: () => send({ action: "withdraw" }),
+    },
+    app11: {
+      accept: () =>
+        send({ action: "accept", recipients, version: "2026-12-v1" }, header),
+      status: () => send({ action: "status" }, header),
+      withdraw: () => send({ action: "withdraw" }, header),
+    },
+    storedVersion: () => row?.version,
+  };
+}
+
+test("WiNGR 1.0 can still give, read and withdraw its consent", async () => {
+  const { app10, storedVersion } = consentBackend();
+  assert.deepEqual(await app10.status(), { granted: false });
+  assert.deepEqual(await app10.accept(), { granted: true });
+  assert.equal(storedVersion(), "2026-11-v1");
+  assert.deepEqual(await app10.status(), { granted: true });
+  await app10.withdraw();
+  assert.deepEqual(await app10.status(), { granted: false });
+});
+
+test("after updating from 1.0 to 1.1 the user is asked again, and the new answer is stored", async () => {
+  const { app10, app11, storedVersion } = consentBackend();
+  await app10.accept();
+  assert.deepEqual(await app11.status(), { granted: false });
+  await app11.accept();
+  assert.equal(storedVersion(), "2026-12-v1");
+  assert.deepEqual(await app11.status(), { granted: true });
+  assert.deepEqual(await app10.status(), { granted: true });
+  // Withdrawing ends it for every version.
+  await app11.withdraw();
+  assert.deepEqual(await app10.status(), { granted: false });
+  assert.deepEqual(await app11.status(), { granted: false });
 });

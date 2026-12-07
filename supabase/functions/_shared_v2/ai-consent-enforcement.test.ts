@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ConsentVerificationError } from "../_shared/ai-consent.ts";
+import {
+  AI_CONSENT_RECIPIENTS_KEY,
+  AI_CONSENT_VERSION,
+  AI_CONSENT_VERSION_HEADER,
+  ConsentVerificationError,
+  createSupabaseConsentVerifier,
+  LEGACY_AI_CONSENT_VERSION,
+} from "../_shared/ai-consent.ts";
 import { handleConversationRequest } from "./analyze-conversation.ts";
+import { handleOpenerRequest } from "./analyze-opener.ts";
 import { DEEPSEEK_MODEL } from "./openrouter.ts";
 import { asProviderResult, input, result } from "./test-fixtures.ts";
 
@@ -225,4 +233,62 @@ test("the default model goes to the disclosed provider only", async () => {
   assert.equal(response.status, 200);
   assert.deepEqual(sent[0].provider?.only, ["google-vertex/global"]);
   assert.equal(sent[0].provider?.allow_fallbacks, false);
+});
+
+// The real verifier, with a stored consent for the given version.
+function storedConsent(version: string) {
+  return createSupabaseConsentVerifier({
+    fetchImpl: (async () =>
+      Response.json({
+        granted: true,
+        recipients: AI_CONSENT_RECIPIENTS_KEY,
+        version,
+      })) as typeof fetch,
+    publishableKey: "publishable",
+    supabaseUrl: "https://project.supabase.co",
+  });
+}
+
+test("Get Replies: 1.0 works with its own consent, 1.1 needs the new one before anything is sent", async () => {
+  const cases = [
+    { header: undefined, stored: LEGACY_AI_CONSENT_VERSION, status: 200 },
+    { header: undefined, stored: AI_CONSENT_VERSION, status: 200 },
+    { header: undefined, stored: "unknown", status: 403 },
+    {
+      header: AI_CONSENT_VERSION,
+      stored: LEGACY_AI_CONSENT_VERSION,
+      status: 403,
+    },
+    { header: AI_CONSENT_VERSION, stored: AI_CONSENT_VERSION, status: 200 },
+    { header: "unknown", stored: LEGACY_AI_CONSENT_VERSION, status: 403 },
+  ];
+  for (const { header, status, stored } of cases) {
+    const { calls, options } = createSpies();
+    const request = subscriptionRequest();
+    if (header) request.headers.set(AI_CONSENT_VERSION_HEADER, header);
+    const response = await handleConversationRequest(request, "key", {
+      ...options,
+      consentVerifier: storedConsent(stored),
+    });
+    assert.equal(response.status, status, `${header} / ${stored}`);
+    if (status === 403) {
+      assert.equal((await response.json()).code, "ai_consent_required");
+      assert.deepEqual(calls, untouched);
+    }
+  }
+});
+
+test("Openers always need the new consent, with or without the header", async () => {
+  for (const header of [undefined, LEGACY_AI_CONSENT_VERSION, AI_CONSENT_VERSION]) {
+    const { calls, options } = createSpies();
+    const request = subscriptionRequest();
+    if (header) request.headers.set(AI_CONSENT_VERSION_HEADER, header);
+    const response = await handleOpenerRequest(request, "key", {
+      ...options,
+      consentVerifier: storedConsent(LEGACY_AI_CONSENT_VERSION),
+    });
+    assert.equal(response.status, 403);
+    assert.equal((await response.json()).code, "ai_consent_required");
+    assert.deepEqual(calls, untouched);
+  }
 });

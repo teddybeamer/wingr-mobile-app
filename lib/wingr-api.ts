@@ -10,6 +10,10 @@ import {
   type UnusableProfileReason,
 } from "../supabase/functions/_shared_v2/opener";
 import {
+  AI_CONSENT_VERSION,
+  AI_CONSENT_VERSION_HEADER,
+} from "../supabase/functions/_shared/ai-consent";
+import {
   getSupabaseRequestAuthentication,
   type SupabaseRequestAuthentication,
 } from "./supabase-auth";
@@ -107,6 +111,8 @@ export async function postJsonToWingrBackend<T>(
         apikey: authentication.publishableKey,
         authorization: `Bearer ${authentication.accessToken}`,
         "content-type": "application/json",
+        // Which consent text this app shows, so the server asks for that one.
+        [AI_CONSENT_VERSION_HEADER]: AI_CONSENT_VERSION,
       },
       body: JSON.stringify(body),
       signal: controller.signal,

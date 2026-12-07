@@ -9,6 +9,7 @@ import {
 import {
   CONSENT_COVERED_PROVIDERS,
   type ConsentVerifier,
+  requiredConsentVersion,
 } from "../_shared/ai-consent.ts";
 import { handleCors } from "../_shared/cors.ts";
 import { error, json } from "../_shared/http.ts";
@@ -304,6 +305,8 @@ async function handleRequest(
     consentCoveredProviders,
     consentVerifier,
     provider: providerForModel(geminiOptions.model ?? DEFAULT_MODEL),
+    // WiNGR 1.0 uses this endpoint too, with the consent it can show.
+    requiredVersion: requiredConsentVersion(request),
   });
   if (consentFailure) return consentFailure;
   trace.stage = "body";

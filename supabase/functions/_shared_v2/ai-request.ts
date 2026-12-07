@@ -4,6 +4,7 @@
 // Start Conversation (analyze-opener.ts) differ only in their request, prompt
 // and result; they must not differ in who may send what to a provider.
 import {
+  AI_CONSENT_VERSION,
   ConsentVerificationError,
   type ConsentVerifier,
 } from "../_shared/ai-consent.ts";
@@ -269,6 +270,8 @@ export async function authenticate(
 // taken, or an image goes to a provider. The provider this deployment would use
 // must also be one the consent names, so a change of model or routing to an
 // undisclosed provider stops here instead of silently sending data there.
+// requiredVersion is the oldest consent the endpoint accepts for this request; it
+// is the current one unless the endpoint also serves an older app.
 // Returns the response that ends the request, or null to continue.
 export async function checkConsent(
   request: Request,
@@ -276,10 +279,12 @@ export async function checkConsent(
     consentCoveredProviders,
     consentVerifier,
     provider,
+    requiredVersion = AI_CONSENT_VERSION,
   }: {
     consentCoveredProviders: readonly string[];
     consentVerifier: ConsentVerifier | undefined;
     provider: string;
+    requiredVersion?: string;
   },
 ): Promise<Response | null> {
   if (!consentCoveredProviders.includes(provider))
@@ -287,7 +292,10 @@ export async function checkConsent(
   if (!consentVerifier) return accessError("consent_verification_unavailable");
   try {
     if (
-      !(await consentVerifier.hasConsent(request.headers.get("authorization")))
+      !(await consentVerifier.hasConsent(
+        request.headers.get("authorization"),
+        requiredVersion,
+      ))
     )
       return accessError("ai_consent_required");
   } catch (failure) {

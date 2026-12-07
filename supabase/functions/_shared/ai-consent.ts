@@ -5,9 +5,38 @@
 // only a record of what was accepted.
 //
 // Bump AI_CONSENT_VERSION whenever the recipients or the wording change in a way
-// that needs a fresh decision: every stored consent with another version stops
-// counting, so all users are asked again.
+// that needs a fresh decision: apps that show the new text then ask all users
+// again. If an app with the previous text is still in use, keep its version in
+// AI_CONSENT_VERSIONS.
 export const AI_CONSENT_VERSION = "2026-12-v1";
+
+// What WiNGR 1.0 shows: chat screenshots, for Get Replies. That app cannot show a
+// newer text, so this consent keeps working for it, and for nothing else.
+export const LEGACY_AI_CONSENT_VERSION = "2026-11-v1";
+
+// Every text an app in use can show, oldest first. A newer consent covers what an
+// older one does, never the other way around. All of them must name exactly
+// AI_CONSENT_RECIPIENTS: if the recipients change, remove the older versions.
+const AI_CONSENT_VERSIONS: readonly string[] = [
+  LEGACY_AI_CONSENT_VERSION,
+  AI_CONSENT_VERSION,
+];
+
+// The app states which text it shows on every request. WiNGR 1.0 does not send
+// this header.
+export const AI_CONSENT_VERSION_HEADER = "x-wingr-ai-consent-version";
+
+export function isKnownConsentVersion(version: unknown): version is string {
+  return typeof version === "string" && AI_CONSENT_VERSIONS.includes(version);
+}
+
+// The oldest consent that may be used for a request. Without the header it is
+// WiNGR 1.0; a value this server does not know gets the strictest answer.
+export function requiredConsentVersion(request: Request) {
+  const shown = request.headers.get(AI_CONSENT_VERSION_HEADER);
+  if (shown === null) return LEGACY_AI_CONSENT_VERSION;
+  return isKnownConsentVersion(shown) ? shown : AI_CONSENT_VERSION;
+}
 
 // The recipients named in the consent text, in the words shown to the user.
 export const AI_CONSENT_RECIPIENTS = [
@@ -31,15 +60,17 @@ export function isProviderCoveredByConsent(provider: string) {
   return CONSENT_COVERED_PROVIDERS.includes(provider);
 }
 
-export function isCurrentConsent({
-  recipients,
-  version,
-}: {
-  recipients: unknown;
-  version: unknown;
-}) {
+// Whether a stored consent is for the required text or a newer one.
+export function consentCovers(
+  { recipients, version }: { recipients: unknown; version: unknown },
+  requiredVersion: string = AI_CONSENT_VERSION,
+) {
   return (
-    version === AI_CONSENT_VERSION && recipients === AI_CONSENT_RECIPIENTS_KEY
+    isKnownConsentVersion(version) &&
+    isKnownConsentVersion(requiredVersion) &&
+    AI_CONSENT_VERSIONS.indexOf(version) >=
+      AI_CONSENT_VERSIONS.indexOf(requiredVersion) &&
+    recipients === AI_CONSENT_RECIPIENTS_KEY
   );
 }
 
@@ -52,9 +83,13 @@ export class ConsentVerificationError extends Error {
 }
 
 export type ConsentVerifier = {
-  // True only when this user has a current, non-withdrawn consent. Throws
-  // ConsentVerificationError when the answer cannot be determined.
-  hasConsent(authorization: string | null): Promise<boolean>;
+  // True only when this user has a non-withdrawn consent for requiredVersion (the
+  // current one unless stated) or newer. Throws ConsentVerificationError when the
+  // answer cannot be determined.
+  hasConsent(
+    authorization: string | null,
+    requiredVersion?: string,
+  ): Promise<boolean>;
 };
 
 const PROTECTION_TIMEOUT_MS = 5_000;
@@ -71,7 +106,7 @@ export function createSupabaseConsentVerifier({
   supabaseUrl: string;
 }): ConsentVerifier {
   return {
-    async hasConsent(authorization) {
+    async hasConsent(authorization, requiredVersion) {
       if (
         !authorization?.startsWith("Bearer ") ||
         !publishableKey ||
@@ -98,7 +133,9 @@ export function createSupabaseConsentVerifier({
         const result = await response.json();
         if (typeof result?.granted !== "boolean")
           throw new ConsentVerificationError();
-        return result.granted === true && isCurrentConsent(result);
+        return (
+          result.granted === true && consentCovers(result, requiredVersion)
+        );
       } catch (failure) {
         if (failure instanceof ConsentVerificationError) throw failure;
         throw new ConsentVerificationError();
@@ -110,10 +147,11 @@ export function createSupabaseConsentVerifier({
 }
 
 // Writes consent with the service role on behalf of a user whose token the
-// edge function has already verified. Version, recipients and the timestamp are
-// decided here and in the database, never taken from the client.
+// edge function has already verified. The version is the one the app showed, and
+// must be one this file lists; recipients and the timestamp are decided here and
+// in the database.
 export type ConsentStore = {
-  grant(userId: string): Promise<void>;
+  grant(userId: string, version: string): Promise<void>;
   withdraw(userId: string): Promise<void>;
 };
 
@@ -149,10 +187,10 @@ export function createSupabaseConsentStore({
   }
 
   return {
-    grant: (userId) =>
+    grant: (userId, version) =>
       rpc("record_ai_consent", {
         requested_recipients: AI_CONSENT_RECIPIENTS_KEY,
-        requested_version: AI_CONSENT_VERSION,
+        requested_version: version,
         target_user_id: userId,
       }),
     withdraw: (userId) =>

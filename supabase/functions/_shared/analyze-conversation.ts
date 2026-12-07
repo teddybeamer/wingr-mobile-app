@@ -2,6 +2,7 @@ import { ConversationError, parseConversationRequest } from "./conversation.ts";
 import {
   ConsentVerificationError,
   type ConsentVerifier,
+  requiredConsentVersion,
 } from "./ai-consent.ts";
 import { handleCors } from "./cors.ts";
 import { error, json } from "./http.ts";
@@ -216,7 +217,10 @@ export async function handleConversationRequest(
   if (!consentVerifier) return accessError("consent_verification_unavailable");
   try {
     if (
-      !(await consentVerifier.hasConsent(request.headers.get("authorization")))
+      !(await consentVerifier.hasConsent(
+        request.headers.get("authorization"),
+        requiredConsentVersion(request),
+      ))
     )
       return accessError("ai_consent_required");
   } catch (failure) {

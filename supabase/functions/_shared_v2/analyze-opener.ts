@@ -183,7 +183,8 @@ async function handleRequest(
   if ("response" in authentication) return authentication.response;
 
   // Consent before the body is read, the entitlement is looked up, a lease is
-  // taken, or the screenshot goes to a provider.
+  // taken, or the screenshot goes to a provider. Always the current consent: the
+  // text in WiNGR 1.0 does not cover photos, and that app has no Openers.
   trace.stage = "consent";
   const consentFailure = await checkConsent(request, {
     consentCoveredProviders,
