@@ -301,6 +301,21 @@ function WingrApp({
       Alert.alert("Photo access needed", opener.error.message);
   }, [opener.error?.id]);
 
+  // The server refused an AI request because there is no (current) consent: the
+  // saved answer was stale or the choice was withdrawn. Forget it and ask again;
+  // the user can retry once they have accepted.
+  useEffect(() => {
+    if (error?.errorCode !== "ai_consent_required") return;
+    conversation.clearError();
+    void invalidateAiConsent().then(() => ensureConsent());
+  }, [error?.id]);
+
+  useEffect(() => {
+    if (opener.error?.code !== "ai_consent_required") return;
+    opener.clearError();
+    void invalidateAiConsent().then(() => ensureConsent());
+  }, [opener.error?.id]);
+
   useEffect(() => {
     let mounted = true;
     let unsubscribe: (() => void) | undefined;

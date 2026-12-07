@@ -30,6 +30,8 @@ type AiConsentContextValue = {
   // Before an AI feature: resolves "granted" without asking when the user has
   // already accepted, asks (dialog) when consent is missing, and "unavailable"
   // when the answer could not be determined (the user is NOT asked in that case).
+  // "declined" means the user tapped "No, thanks": nothing is recorded, and the
+  // next call asks again.
   ensureConsent(): Promise<EnsureConsentResult>;
   // The server refused a request for lack of consent: forget the cached answer.
   invalidate(): Promise<void>;
@@ -53,6 +55,13 @@ export async function openPrivacyPolicy() {
   }
 }
 
+type DialogResult = "granted" | "declined";
+
+// The answer is handed back only after the dialog has finished closing (the timer
+// covers a missed event). The caller can then open the image picker straight
+// away: iOS drops a native picker that is presented while a modal is closing.
+const DISMISS_FALLBACK_MS = 700;
+
 // Holds the consent dialog and the functions the app uses to ask for, save and
 // withdraw consent. Nothing here decides access: every AI request is checked by
 // the server, and this only keeps the user informed and asks at the right time.
@@ -60,16 +69,48 @@ export function AiConsentProvider({ children }: { children: ReactNode }) {
   const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const resolverRef = useRef<((result: EnsureConsentResult) => void) | null>(
-    null,
-  );
+  const resolverRef = useRef<((result: DialogResult) => void) | null>(null);
+  const dialogRef = useRef<Promise<DialogResult> | null>(null);
+  const resultRef = useRef<DialogResult | null>(null);
+  const fallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingRef = useRef<Promise<EnsureConsentResult> | null>(null);
 
-  const settle = useCallback((result: EnsureConsentResult) => {
-    setVisible(false);
-    setBusy(false);
+  const finish = useCallback(() => {
+    if (fallbackTimerRef.current) {
+      clearTimeout(fallbackTimerRef.current);
+      fallbackTimerRef.current = null;
+    }
+    const result = resultRef.current;
+    if (!result) return;
+    resultRef.current = null;
     resolverRef.current?.(result);
     resolverRef.current = null;
+    dialogRef.current = null;
+  }, []);
+
+  const settle = useCallback(
+    (result: DialogResult) => {
+      // Already answered, and only waiting for the dialog to close.
+      if (resultRef.current) return;
+      resultRef.current = result;
+      setVisible(false);
+      setBusy(false);
+      fallbackTimerRef.current = setTimeout(finish, DISMISS_FALLBACK_MS);
+    },
+    [finish],
+  );
+
+  const openDialog = useCallback(() => {
+    // Two requests at once share one dialog.
+    if (dialogRef.current) return dialogRef.current;
+    const dialog = new Promise<DialogResult>((resolve) => {
+      resolverRef.current = resolve;
+      setFailed(false);
+      setBusy(false);
+      setVisible(true);
+    });
+    dialogRef.current = dialog;
+    return dialog;
   }, []);
 
   const ensureConsent = useCallback(() => {
@@ -79,17 +120,13 @@ export function AiConsentProvider({ children }: { children: ReactNode }) {
       const state = await aiConsent.check();
       if (state === "granted") return "granted";
       if (state === "unavailable") return "unavailable";
-      return new Promise<EnsureConsentResult>((resolve) => {
-        resolverRef.current = resolve;
-        setFailed(false);
-        setVisible(true);
-      });
+      return openDialog();
     })().finally(() => {
       pendingRef.current = null;
     });
     pendingRef.current = pending;
     return pending;
-  }, []);
+  }, [openDialog]);
 
   const accept = useCallback(async () => {
     try {
@@ -130,10 +167,20 @@ export function AiConsentProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  // Not while a choice is being saved: closing then could answer "declined" to a
+  // consent that was accepted.
+  const handleDecline = () => {
+    if (!busy) settle("declined");
+  };
+
   return (
     <AiConsentContext.Provider value={value}>
       {children}
-      <DialogModal onClose={() => settle("declined")} visible={visible}>
+      <DialogModal
+        onClose={handleDecline}
+        onClosed={finish}
+        visible={visible}
+      >
         <View style={styles.content}>
           <Text accessibilityRole="header" style={styles.title}>
             {AI_CONSENT_TITLE}
@@ -153,7 +200,7 @@ export function AiConsentProvider({ children }: { children: ReactNode }) {
               <ActionButton
                 disabled={busy}
                 label="No, thanks"
-                onPress={() => settle("declined")}
+                onPress={handleDecline}
                 size="compact"
                 variant="secondary"
               />
