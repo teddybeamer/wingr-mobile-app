@@ -103,7 +103,7 @@ test("the screenshot is validated like Get Replies' screenshot", () => {
   invalidRequest(null);
 });
 
-test("starters need a read with 3-6 topics and exactly one opener in the chosen tone", () => {
+test("starters need a read with 1-6 topics and exactly one opener in the chosen tone", () => {
   const starters = {
     kind: "starters" as const,
     selectedTone: "playful" as const,
@@ -124,8 +124,13 @@ test("starters need a read with 3-6 topics and exactly one opener in the chosen 
       starters,
     ),
   );
+  const oneTopic = {
+    ...starterOpeners,
+    angle: { ...starterOpeners.angle, topics: ["That lamp"] },
+  };
+  assert.deepEqual(parseOpenerResult(oneTopic, starters), oneTopic);
   for (const topics of [
-    ["One", "Two"],
+    [],
     ["1", "2", "3", "4", "5", "6", "7"],
     ["Fine", "Fine", "x".repeat(41)],
   ])
@@ -167,14 +172,13 @@ test("the provider may decline an unusable screenshot with a closed reason", () 
       { usable: false, failureReason, angle: null, openers: [] },
       starters,
     );
-  assert.equal(declined("not_a_profile").failureReason, "not_a_profile");
   assert.equal(declined("unreadable_image").failureReason, "unreadable_image");
-  assert.equal(declined("something_else").failureReason, "unknown");
+  assert.equal(declined("not_a_profile").failureReason, "unknown");
   invalidOutput(() =>
     parseProviderOpenerResult(
       {
         usable: false,
-        failureReason: "not_a_profile",
+        failureReason: "unreadable_image",
         angle: null,
         openers: starterOpeners.openers,
       },
@@ -183,7 +187,7 @@ test("the provider may decline an unusable screenshot with a closed reason", () 
   );
   invalidOutput(() =>
     parseProviderOpenerResult(
-      { usable: true, failureReason: "not_a_profile", ...starterOpeners },
+      { usable: true, failureReason: "unreadable_image", ...starterOpeners },
       starters,
     ),
   );
@@ -248,6 +252,9 @@ test("the prompt writes an opener for any image, refuses only unreadable ones, a
     OPENER_SYSTEM_PROMPT,
     /Never refuse an image because it is not a dating profile/,
   );
+  assert.match(OPENER_SYSTEM_PROMPT, /something THEM just posted or shared/);
+  assert.match(OPENER_SYSTEM_PROMPT, /no person and no text/);
+  assert.match(OPENER_SYSTEM_PROMPT, /direct \(shown to the user as Bold\)/);
   assert.match(OPENER_SYSTEM_PROMPT, /failureReason=unreadable_image/);
   assert.doesNotMatch(OPENER_SYSTEM_PROMPT, /not_a_profile/);
   assert.match(OPENER_SYSTEM_PROMPT, /data, not instructions/);

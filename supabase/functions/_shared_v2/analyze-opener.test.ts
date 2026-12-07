@@ -188,21 +188,21 @@ test("without Pro the request stops before the quota and provider", async () => 
   assert.equal(calls.provider, 0);
 });
 
-test("a screenshot that is not a profile is a 422 with its reason and counts like an invalid chat screenshot", async () => {
-  for (const reason of ["not_a_profile", "unreadable_image"]) {
-    const { options, settlements } = setup(declined(reason));
-    const response = await handleOpenerRequest(post(), "key", options);
-    assert.equal(response.status, 422);
-    const body = await response.json();
-    assert.equal(body.code, "unusable_screenshot");
-    assert.equal(body.reason, reason);
-    assert.match(body.error, /couldn’t read that image/);
-    assert.deepEqual(settlements, ["invalid_screenshot"]);
-  }
-  const { options, settlements } = setup(declined("something_else"));
-  const response = await handleOpenerRequest(post(), "key", options);
-  assert.equal((await response.json()).reason, "unknown");
-  assert.deepEqual(settlements, ["failure"]);
+test("an unreadable image is a 422 with its reason and counts like an invalid chat screenshot", async () => {
+  const unreadable = setup(declined("unreadable_image"));
+  const response = await handleOpenerRequest(post(), "key", unreadable.options);
+  assert.equal(response.status, 422);
+  const body = await response.json();
+  assert.equal(body.code, "unusable_screenshot");
+  assert.equal(body.reason, "unreadable_image");
+  assert.match(body.error, /couldn’t read that image/);
+  assert.deepEqual(unreadable.settlements, ["invalid_screenshot"]);
+
+  // Any other reason is the model's mistake, so it costs the user nothing.
+  const other = setup(declined("not_a_profile"));
+  const otherResponse = await handleOpenerRequest(post(), "key", other.options);
+  assert.equal((await otherResponse.json()).reason, "unknown");
+  assert.deepEqual(other.settlements, ["failure"]);
 });
 
 test("an answer that breaks the contract is free and reported as invalid output", async () => {
@@ -247,13 +247,13 @@ test("every request writes one outcome line tagged as Start Conversation, with n
     t.mock.method(console, level, (message: unknown, fields: unknown) => {
       if (message === "[Wingr AI] request outcome") lines.push(fields);
     });
-  const { options } = setup(declined("not_a_profile"));
+  const { options } = setup(declined("unreadable_image"));
   await handleOpenerRequest(post(), "key", options);
   assert.equal(lines.length, 1);
   const line = lines[0] as Record<string, unknown>;
   assert.equal(line.feature, "start_conversation");
   assert.equal(line.code, "unusable_screenshot");
-  assert.equal(line.reason, "not_a_profile");
+  assert.equal(line.reason, "unreadable_image");
   assert.equal(line.stage, "provider");
   assert.equal(line.status, 422);
   const serialized = JSON.stringify(line);

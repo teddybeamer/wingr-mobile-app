@@ -1,5 +1,5 @@
-// Start Conversation contract (ai-opener endpoint): one screenshot of a dating
-// profile in, a read of the profile ("The Angle") and openers out. Request
+// Start Conversation contract (ai-opener endpoint): one image in (a
+// profile, a post or any photo), a read of it ("The Angle") and openers out. Request
 // parsing and the result are checked strictly at both network boundaries, like
 // the Get Replies contract in conversation.ts.
 import {
@@ -21,7 +21,7 @@ export const OPENER_REQUEST_KINDS = ["starters", "another"] as const;
 export type OpenerRequestKind = (typeof OPENER_REQUEST_KINDS)[number];
 
 export const MAX_PREVIOUS_OPENERS = 6;
-export const MIN_TOPICS = 3;
+export const MIN_TOPICS = 1;
 export const MAX_TOPICS = 6;
 export const MAX_TOPIC_LENGTH = 40;
 export const MAX_ANGLE_TEXT_LENGTH = 1000;
@@ -43,10 +43,9 @@ export type Opener = { text: string; tone: ReplyTone };
 // What the app receives: `angle` is null for "another".
 export type OpenerResult = { angle: ProfileAngle | null; openers: Opener[] };
 
-export const PROFILE_FAILURE_REASONS = [
-  "unreadable_image",
-  "not_a_profile",
-] as const;
+// Any image can give an opener, so an unreadable one is the only reason to
+// decline.
+export const PROFILE_FAILURE_REASONS = ["unreadable_image"] as const;
 export type ProfileFailureReason = (typeof PROFILE_FAILURE_REASONS)[number];
 export type UnusableProfileReason = ProfileFailureReason | "unknown";
 export const UNUSABLE_PROFILE_REASONS = [

@@ -12,9 +12,10 @@ export const LOADING_CHAT_MESSAGES = [
   "Yep. This is the one...",
 ] as const;
 
-// Start Conversation's lines while a profile is being read.
+// Start Conversation's lines while the image is being read. It can show a person, a
+// place or a thing, so no line says "who" or "what".
 export const PROFILE_LOADING_CHAT_MESSAGES = [
-  "Ooh, let’s see who we’ve got...",
+  "Yup. I can work with this...",
   "Reading the picture...",
   "Finding something worth talking about...",
   "Skipping the boring openers...",

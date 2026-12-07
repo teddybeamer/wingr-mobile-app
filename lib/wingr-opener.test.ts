@@ -27,10 +27,10 @@ test("an unusable profile keeps its reason; chat reasons stay separate", () => {
     "unusable_screenshot",
     "unusable_screenshot",
     422,
-    "not_a_profile",
+    "unreadable_image",
   );
-  assert.equal(profile.profileFailureReason, "not_a_profile");
-  assert.equal(profile.failureReason, "unknown");
+  assert.equal(profile.profileFailureReason, "unreadable_image");
+  assert.equal(profile.failureReason, "unreadable_image");
 
   const chat = new ConversationApiError(
     "unusable_screenshot",

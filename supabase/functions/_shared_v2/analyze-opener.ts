@@ -84,13 +84,7 @@ const OPENER_MESSAGES: Partial<Record<ConversationError["kind"], string>> = {
 // One outcome line per POST, like Get Replies, with `feature` to tell the two
 // apart. Closed labels, a status and a duration only.
 type OutcomeStage =
-  | "auth"
-  | "consent"
-  | "body"
-  | "entitlement"
-  | "quota"
-  | "provider"
-  | "done";
+  "auth" | "consent" | "body" | "entitlement" | "quota" | "provider" | "done";
 type RequestTrace = { stage: OutcomeStage };
 
 const OUTCOME_CATEGORIES = {
@@ -235,7 +229,7 @@ async function handleRequest(
       });
       if (!result.usable) {
         const reason = result.failureReason ?? "unknown";
-        // An unreadable image or a non-profile counts toward the same
+        // An unreadable image counts toward the same
         // one-in-five rule as invalid chat screenshots; anything else is free.
         settlement = reason === "unknown" ? "failure" : "invalid_screenshot";
         throw new UnusableProfileError(reason);

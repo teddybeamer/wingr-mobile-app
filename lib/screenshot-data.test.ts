@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { screenshotDataUrl } from "./screenshot-data";
+import {
+  convertedSize,
+  isSupportedImage,
+  screenshotDataUrl,
+} from "./screenshot-data";
 
 const png =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=";
@@ -19,4 +23,19 @@ test("unsupported image bytes produce a useful terminal error", () => {
   ]) {
     assert.throws(() => screenshotDataUrl(value), /PNG, JPEG, or WebP/);
   }
+});
+
+test("an iPhone HEIC photo is recognised as one that must be converted", () => {
+  const heic = Buffer.concat([
+    Buffer.from([0, 0, 0, 0x24]),
+    Buffer.from("ftypheic0000mif1"),
+  ]).toString("base64");
+  assert.equal(isSupportedImage(heic), false);
+  assert.equal(isSupportedImage(png), true);
+});
+test("a converted image is capped on its shorter side, so long screenshots keep their width", () => {
+  assert.deepEqual(convertedSize(4032, 3024), { height: 1536 });
+  assert.deepEqual(convertedSize(3024, 4032), { width: 1536 });
+  assert.equal(convertedSize(1179, 12000), null);
+  assert.equal(convertedSize(1536, 1536), null);
 });
