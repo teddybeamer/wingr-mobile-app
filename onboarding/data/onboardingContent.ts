@@ -68,14 +68,14 @@ export const onboardingContent: Record<
   },
   privacy: {
     id: "privacy",
-    title: "Your chats stay yours.",
+    title: "Your chats. Your choice.",
     titleParts: [
-      { text: "Your chats " },
-      { color: "blue", text: "stay yours." },
+      { text: "Your chats. " },
+      { color: "blue", text: "Your choice." },
     ],
     // The consent text itself lives in lib/ai-consent (shared with the dialog
     // and tied to what the server enforces); this body is only a fallback.
-    body: "WiNGR uses AI to give you the best possible experience and dating advice.",
+    body: "WiNGR uses AI to read the vibe and help you find the right words.",
     ctaLabel: "I Accept",
   },
   uploadScreenshot: {
@@ -85,7 +85,7 @@ export const onboardingContent: Record<
       { text: "Try WiNGR on " },
       { color: "blue", text: "a real chat" },
     ],
-    body: "Upload a screenshot and WiNGR will read the vibe, spot what’s really going on, and suggest replies you can actually send. Your chats stay private.",
+    body: "Upload a screenshot and WiNGR will read the vibe, spot what’s really going on, and suggest replies you can actually send.",
     ctaLabel: "Next",
   },
   vibecheck: {

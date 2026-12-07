@@ -15,11 +15,12 @@ export { AI_CONSENT_RECIPIENTS, AI_CONSENT_VERSION };
 // What the user is shown and agrees to (shared by the onboarding screen and the
 // dialog). The recipients and the version come from the same file the server
 // enforces, so the words on screen and the check on the server cannot drift.
-export const AI_CONSENT_TITLE = "Your chats stay yours.";
+export const AI_CONSENT_TITLE = "Your chats. Your choice.";
 export const AI_CONSENT_PARAGRAPHS = [
-  "WiNGR uses AI to give you the best possible experience and dating advice.",
-  "To make this happen, your screenshots are sent to our AI providers, OpenRouter and Google Vertex AI, for processing.",
-  "By tapping I Accept, you agree to share your uploaded screenshots with OpenRouter and Google Vertex AI for AI processing. You can withdraw your consent at any time in More.",
+  "WiNGR uses AI to read the vibe and help you find the right words.",
+  "The screenshots and photos you choose, including any messages and people in them, are shared with OpenRouter and Google Vertex AI to generate your results.",
+  "These providers may keep content for safety and abuse prevention, even after processing. According to their policies, it isn’t used to train AI models.",
+  "Tap I Accept to allow this. You can withdraw your consent at any time in More.",
 ] as const;
 export const PRIVACY_POLICY_URL = "https://trywingr.com/privacy";
 

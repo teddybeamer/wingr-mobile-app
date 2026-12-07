@@ -179,3 +179,20 @@ test("the consent text names exactly the recipients the server enforces and expl
   assert.ok(!/securely/i.test(text));
   assert.ok(!/inference/i.test(text));
 });
+
+test("the consent text covers photos and discloses provider retention", () => {
+  const text = AI_CONSENT_PARAGRAPHS.join(" ");
+  assert.ok(text.includes("screenshots and photos you choose"));
+  assert.ok(text.includes("including any messages and people in them"));
+  assert.ok(
+    text.includes(
+      "may keep content for safety and abuse prevention, even after processing",
+    ),
+  );
+  assert.ok(text.includes("isn’t used to train AI models"));
+  assert.ok(
+    !/zero.(data.)?retention|\bZDR\b|not stored|never stored|stay private/i.test(
+      text,
+    ),
+  );
+});
