@@ -13,6 +13,21 @@ import { fitWithin } from "../lib/fit-within";
 export const SCREENSHOT_RADIUS = 21;
 const FALLBACK_ASPECT_RATIO = 9 / 19.5;
 
+// Soft black shadow so the screenshot lifts off the textured backdrop. `scale`
+// is the size the view is drawn at: dividing by it makes the shadow look the
+// same on a scaled-down copy (the preview flying back) as on the real one.
+export function getScreenshotShadow(scale = 1): ViewStyle {
+  return {
+    backgroundColor: "#000000",
+    borderRadius: SCREENSHOT_RADIUS / scale,
+    elevation: 12,
+    shadowColor: "#000000",
+    shadowOffset: { height: 6 / scale, width: 0 },
+    shadowOpacity: 0.85,
+    shadowRadius: 14 / scale,
+  };
+}
+
 // The ratio comes from getSize rather than the load event: it behaves the same
 // on every platform. Callers mount the <Image> only once their final size is
 // known. On iOS an image mounted at a tiny size is decoded at that size and
@@ -53,7 +68,6 @@ export function ScreenshotFrame({
   animatedStyle,
   clipRadius = SCREENSHOT_RADIUS,
   frameRef,
-  hidden = false,
   onError,
   onLoad,
   shadow = false,
@@ -65,8 +79,6 @@ export function ScreenshotFrame({
   clipRadius?: number | Animated.AnimatedInterpolation<number>;
   // Lets a caller measure where the screenshot is on screen.
   frameRef?: Ref<View>;
-  // Invisible but still laid out (used while the preview shows it elsewhere).
-  hidden?: boolean;
   onError?: () => void;
   onLoad?: () => void;
   shadow?: boolean;
@@ -77,13 +89,7 @@ export function ScreenshotFrame({
     <Animated.View
       collapsable={false}
       ref={frameRef}
-      style={[
-        styles.frame,
-        shadow && styles.shadow,
-        animatedStyle,
-        hidden && styles.invisible,
-        size,
-      ]}
+      style={[styles.frame, shadow && styles.shadow, animatedStyle, size]}
     >
       <Animated.View style={[styles.clip, { borderRadius: clipRadius }]}>
         <Animated.Image
@@ -104,7 +110,7 @@ export function ScreenshotFrame({
 export function FittedScreenshot({
   animatedStyle,
   frameRef,
-  hidden,
+  hidden = false,
   onError,
   onLoad,
   shadow = false,
@@ -112,6 +118,10 @@ export function FittedScreenshot({
 }: {
   animatedStyle?: Animated.WithAnimatedObject<ViewStyle>;
   frameRef?: Ref<View>;
+  // Invisible but still laid out (used while the preview shows it elsewhere).
+  // Set on the box and not on the frame: the frame's opacity may belong to
+  // `animatedStyle`, and swapping an animated opacity for a fixed one and back
+  // makes React Native reset the view, which shows as a blink.
   hidden?: boolean;
   onError?: () => void;
   onLoad?: () => void;
@@ -133,12 +143,14 @@ export function FittedScreenshot({
   };
 
   return (
-    <View onLayout={handleLayout} style={styles.box}>
+    <View
+      onLayout={handleLayout}
+      style={[styles.box, hidden && styles.invisible]}
+    >
       {size ? (
         <ScreenshotFrame
           animatedStyle={animatedStyle}
           frameRef={frameRef}
-          hidden={hidden}
           onError={onError}
           onLoad={onLoad}
           shadow={shadow}
@@ -163,13 +175,5 @@ const styles = StyleSheet.create({
   frame: { borderRadius: SCREENSHOT_RADIUS },
   image: { height: "100%", width: "100%" },
   invisible: { opacity: 0 },
-  // Soft black shadow so the screenshot lifts off the textured backdrop.
-  shadow: {
-    backgroundColor: "#000000",
-    elevation: 12,
-    shadowColor: "#000000",
-    shadowOffset: { height: 6, width: 0 },
-    shadowOpacity: 0.85,
-    shadowRadius: 14,
-  },
+  shadow: getScreenshotShadow(),
 });

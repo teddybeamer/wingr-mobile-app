@@ -723,7 +723,7 @@ function WingrApp({
 
           {screen === "startUpload" ? (
             <ScreenshotChosenScreen
-              continueLabel="Get Conversation Starters"
+              continueLabel="Get Openers"
               errorMessage={
                 opener.error?.kind === "starters"
                   ? getReplyErrorPresentation(opener.error).message

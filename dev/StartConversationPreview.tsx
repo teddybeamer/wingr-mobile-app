@@ -37,7 +37,7 @@ export function StartChosenPreview({
   const [revealToken, setRevealToken] = useState<number | null>(1);
   return (
     <ScreenshotChosenScreen
-      continueLabel="Get Conversation Starters"
+      continueLabel="Get Openers"
       errorMessage={errorMessage}
       onBack={() => {}}
       onChangeScreenshot={() => {}}

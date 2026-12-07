@@ -16,6 +16,7 @@ import { fitWithin } from "../lib/fit-within";
 import { getPreviewTransition, type Rect } from "../lib/preview-transition";
 import { colors, spacing, typography } from "../theme";
 import {
+  getScreenshotShadow,
   SCREENSHOT_RADIUS,
   ScreenshotFrame,
   useScreenshotAspectRatio,
@@ -44,7 +45,9 @@ export type WindowRect = Rect;
 // coordinates) is given, the screenshot flies from there into the card and back
 // on close. The motion uses only transforms and opacity on the native driver,
 // plus the picture's corner radius, which is counter-scaled so it stays 21 px
-// the whole way instead of shrinking with the scale.
+// the whole way instead of shrinking with the scale. The screenshot also carries
+// the previous screen's shadow, fading with the motion, so nothing changes when
+// the two copies are swapped.
 export function ScreenshotPreviewModal({
   onClose,
   onClosed,
@@ -68,6 +71,9 @@ export function ScreenshotPreviewModal({
   // The motion starts only after the screenshot has loaded; decoding a large
   // image mid-flight makes the first frames stutter.
   const [imageReady, setImageReady] = useState(false);
+  // The previous screen's copy is hidden, so this one has the shadow. Switched
+  // together with onOpening and onClosed: never two shadows, never none.
+  const [ownsShadow, setOwnsShadow] = useState(false);
   const [available, setAvailable] = useState({
     height: 0,
     width: 0,
@@ -156,6 +162,7 @@ export function ScreenshotPreviewModal({
     const frame = requestAnimationFrame(() => {
       openedRef.current = true;
       callbacksRef.current.onOpening?.();
+      setOwnsShadow(true);
       animateTo(1);
     });
     return () => cancelAnimationFrame(frame);
@@ -173,6 +180,7 @@ export function ScreenshotPreviewModal({
     animateTo(0, () => {
       openedRef.current = false;
       callbacksRef.current.onClosed?.();
+      setOwnsShadow(false);
       setPresented(false);
       setImageReady(false);
     });
@@ -194,6 +202,10 @@ export function ScreenshotPreviewModal({
     extrapolate: "clamp",
     inputRange: [0, 0.5, 1],
     outputRange: [0, 0, 1],
+  });
+  const shadowOpacity = progress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 0],
   });
   const clipRadius = radiusProgress.interpolate({
     inputRange: [0, 1],
@@ -303,13 +315,25 @@ export function ScreenshotPreviewModal({
                 {/* Invisible: keeps the title centred over the close button. */}
                 <View style={styles.headerSpacer} />
               </Animated.View>
-              <ScreenshotFrame
-                clipRadius={clipRadius}
-                onError={() => setImageReady(true)}
-                onLoad={() => setImageReady(true)}
-                size={size}
-                uri={uri}
-              />
+              <View style={size}>
+                {ownsShadow && sourceRect ? (
+                  <Animated.View
+                    pointerEvents="none"
+                    style={[
+                      StyleSheet.absoluteFill,
+                      getScreenshotShadow(transition.scale),
+                      { opacity: shadowOpacity },
+                    ]}
+                  />
+                ) : null}
+                <ScreenshotFrame
+                  clipRadius={clipRadius}
+                  onError={() => setImageReady(true)}
+                  onLoad={() => setImageReady(true)}
+                  size={size}
+                  uri={uri}
+                />
+              </View>
             </Animated.View>
           ) : null}
         </View>
