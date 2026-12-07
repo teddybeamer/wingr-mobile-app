@@ -340,8 +340,8 @@ export function HomeScreen({
             }
             revealStyle={getRevealStyle(reveals[START_CARD])}
             subtitleAccent="NOT SURE WHAT TO SAY?"
-            subtitleRest="FIND AN OPENER THAT FEELS LIKE YOU."
-            title="Break the Ice"
+            subtitleRest="FIND AN OPENER THAT BREAKS THE ICE."
+            title="Get Openers"
           />
         ) : null}
         <HomeCard
@@ -361,7 +361,7 @@ export function HomeScreen({
           subtitleAccent="THEY TEXTED BACK."
           subtitleRest="FIND A REPLY THAT FEELS LIKE YOU."
           subtitleStyle={styles.getRepliesSubtitle}
-          title="Keep the Vibe Alive"
+          title="Get Replies"
         />
       </ScrollView>
       <PreloadImage
@@ -532,7 +532,7 @@ function HomeCard({
           <View pointerEvents="none" style={styles.titleLayer}>
             <View style={styles.titleRow}>
               {/* Shrinks a little rather than truncating on narrow phones
-                  ("Keep the Vibe Alive" is wider than 320 pt allows). */}
+                  or with larger text. */}
               <Text
                 adjustsFontSizeToFit
                 maxFontSizeMultiplier={1.2}
