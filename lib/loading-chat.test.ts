@@ -5,8 +5,11 @@ import {
   HOLD_MS,
   INITIAL_CHAT_STATE,
   NEXT_INDICATOR_MS,
+  OPENER_LOADING_STEPS,
+  REPLY_LOADING_STEPS,
   TYPING_MS_PER_LETTER,
   advanceChat,
+  createLoadingChat,
   getChatStepDelay,
   type ChatState,
 } from "./loading-chat";
@@ -78,4 +81,25 @@ test("running the whole timeline types every message in order, then stops", () =
     4 * TYPING_MS_PER_LETTER +
     HOLD_MS;
   assert.ok(Math.abs(elapsed - expected) < 1e-6, `${elapsed} vs ${expected}`);
+});
+
+test("each visit gets one line per step, and every line shows before any repeats", () => {
+  for (const steps of [REPLY_LOADING_STEPS, OPENER_LOADING_STEPS]) {
+    const nextChat = createLoadingChat(steps);
+    const visits = Array.from({ length: steps[0].length * 3 }, nextChat);
+    steps.forEach((lines, step) => {
+      const shown = visits.map((visit) => visit[step]);
+      assert.deepEqual(new Set(shown.slice(0, lines.length)), new Set(lines));
+      shown.forEach((line, i) => assert.notEqual(line, shown[i - 1]));
+    });
+    for (const visit of visits) {
+      assert.equal(visit.length, steps.length);
+      assert.equal(new Set(visit).size, steps.length);
+    }
+  }
+});
+
+test("opener lines fit any image: none says who or what", () => {
+  for (const line of OPENER_LOADING_STEPS.flat())
+    assert.doesNotMatch(line, /\b(who|what)\b/i);
 });

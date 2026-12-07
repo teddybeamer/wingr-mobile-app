@@ -4,23 +4,92 @@
 // stays until the answer arrives. This file is the pure timeline; the screen
 // only runs timers and draws it.
 
-export const LOADING_CHAT_MESSAGES = [
-  "Let’s cook something up...",
-  "Reading the vibe...",
-  "Finding your opening...",
-  "Trust the process...",
-  "Yep. This is the one...",
-] as const;
+import { createQuoteDeck } from "./home-quotes";
 
-// Start Conversation's lines while the image is being read. It can show a person, a
-// place or a thing, so no line says "who" or "what".
-export const PROFILE_LOADING_CHAT_MESSAGES = [
-  "Yup. I can work with this...",
-  "Reading the picture...",
-  "Finding something worth talking about...",
-  "Skipping the boring openers...",
-  "Okay, I’ve got a few ideas...",
-] as const;
+// The lines for each step of the chat, in order: hello, looking, finding,
+// confidence, done. One line per step is shown, so the story stays the same
+// while the words change from time to time.
+export const REPLY_LOADING_STEPS: readonly (readonly string[])[] = [
+  [
+    "Let’s cook something up...",
+    "Alright, I’m on it...",
+    "Leave this one to me...",
+    "Okay, wingman mode on...",
+  ],
+  [
+    "Reading the vibe...",
+    "Reading between the lines...",
+    "Catching up on the chat...",
+    "Checking the energy here...",
+  ],
+  [
+    "Finding your opening...",
+    "Looking for the right angle...",
+    "Picking the perfect moment...",
+    "Working out your next move...",
+  ],
+  [
+    "Trust the process...",
+    "No dry texts on my watch...",
+    "Adding a little charm...",
+    "Keeping it smooth...",
+  ],
+  [
+    "Yep. This is the one...",
+    "Oh, this is good...",
+    "You’re going to like this...",
+    "Okay, I’d reply to that...",
+  ],
+];
+
+// Start Conversation's lines while the image is being read. It can show a
+// person, a place or a thing, so no line says "who" or "what".
+export const OPENER_LOADING_STEPS: readonly (readonly string[])[] = [
+  [
+    "Yup. I can work with this...",
+    "Ooh, this looks interesting...",
+    "Ooh, okay. Let’s take a look...",
+    "Oh, this is going to be fun...",
+  ],
+  [
+    "Reading the picture...",
+    "Zooming in on the details...",
+    "Taking it all in...",
+    "Having a closer look...",
+  ],
+  [
+    "Finding something worth talking about...",
+    "Looking for the perfect way in...",
+    "Spotting the little things...",
+    "There’s a good story in here...",
+  ],
+  [
+    "Skipping the boring openers...",
+    "No “hey, how are you” here...",
+    "Adding a little charm...",
+    "Making it hard to ignore...",
+  ],
+  [
+    "Okay, I’ve got a few ideas...",
+    "Yep. That’s your opener...",
+    "Oh, this is good...",
+    "You’re going to like this...",
+  ],
+];
+
+// Deals one line per step. Every step has its own shuffled deck, so each line is
+// used once before it repeats, and never twice in a row.
+export function createLoadingChat(
+  steps: readonly (readonly string[])[],
+  random?: () => number,
+) {
+  const decks = steps.map((lines) => createQuoteDeck(lines, random));
+  return () => decks.map((nextLine) => nextLine());
+}
+
+// One set of decks for the app session.
+export const nextReplyLoadingChat = createLoadingChat(REPLY_LOADING_STEPS);
+export const nextOpenerLoadingChat = createLoadingChat(OPENER_LOADING_STEPS);
 
 // How long the typing indicator shows before the first message, and before
 // each later one.
@@ -43,7 +112,7 @@ export const INITIAL_CHAT_STATE: ChatState = { phase: "indicator", shown: 0 };
 // Milliseconds until the next step, or null when the timeline has ended.
 export function getChatStepDelay(
   state: ChatState,
-  messages: readonly string[] = LOADING_CHAT_MESSAGES,
+  messages: readonly string[],
 ) {
   switch (state.phase) {
     case "indicator":
@@ -59,7 +128,7 @@ export function getChatStepDelay(
 
 export function advanceChat(
   state: ChatState,
-  messages: readonly string[] = LOADING_CHAT_MESSAGES,
+  messages: readonly string[],
 ): ChatState {
   switch (state.phase) {
     case "indicator":

@@ -6,7 +6,7 @@ import {
   START_CONVERSATION_HERO_IMAGE,
   START_STAGE_BACKDROP_IMAGE,
 } from "../lib/choose-hero";
-import { PROFILE_LOADING_CHAT_MESSAGES } from "../lib/loading-chat";
+import { nextOpenerLoadingChat } from "../lib/loading-chat";
 import { ChooseScreenshotScreen } from "../screens/ChooseScreenshotScreen";
 import { RepliesScreen } from "../screens/RepliesScreen";
 import { ScreenshotChosenScreen } from "../screens/ScreenshotChosenScreen";
@@ -57,7 +57,7 @@ export function StartLoadingPreview() {
   return (
     <ReplyLoadingScreen
       accessibilityLabel="WiNGR is reading their picture"
-      messages={PROFILE_LOADING_CHAT_MESSAGES}
+      nextMessages={nextOpenerLoadingChat}
     />
   );
 }

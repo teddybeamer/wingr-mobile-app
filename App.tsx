@@ -44,7 +44,7 @@ import {
   START_STAGE_BACKDROP_IMAGE,
 } from "./lib/choose-hero";
 import { START_CONVERSATION_ENABLED } from "./lib/feature-flags";
-import { PROFILE_LOADING_CHAT_MESSAGES } from "./lib/loading-chat";
+import { nextOpenerLoadingChat } from "./lib/loading-chat";
 import { getReplyErrorPresentation } from "./lib/reply-limit";
 import { ReplyLoadingScreen } from "./components/conversation/ReplyLoadingScreen";
 import { ScreenshotErrorDialog } from "./components/conversation/ScreenshotErrorDialog";
@@ -713,7 +713,7 @@ function WingrApp({ launchSplashVisible }: { launchSplashVisible: boolean }) {
           {screen === "startAnalyzing" ? (
             <ReplyLoadingScreen
               accessibilityLabel="WiNGR is reading their picture"
-              messages={PROFILE_LOADING_CHAT_MESSAGES}
+              nextMessages={nextOpenerLoadingChat}
             />
           ) : null}
 

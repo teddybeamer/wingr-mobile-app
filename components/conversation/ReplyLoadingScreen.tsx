@@ -11,9 +11,9 @@ import {
 
 import {
   INITIAL_CHAT_STATE,
-  LOADING_CHAT_MESSAGES,
   advanceChat,
   getChatStepDelay,
+  nextReplyLoadingChat,
   type ChatState,
 } from "../../lib/loading-chat";
 import { colors, layout, radii, spacing, typography } from "../../theme";
@@ -66,12 +66,14 @@ function useLoadingChat(messages: readonly string[]) {
 // the messages scroll inside it when the screen is too short for all of them.
 export function ReplyLoadingScreen({
   accessibilityLabel = "WiNGR is reading your screenshot",
-  messages = LOADING_CHAT_MESSAGES,
+  nextMessages = nextReplyLoadingChat,
 }: {
   accessibilityLabel?: string;
-  // What WiNGR "types" (Start Conversation has its own lines).
-  messages?: readonly string[];
+  // Deals what WiNGR "types" this time (Start Conversation has its own lines).
+  nextMessages?: () => string[];
 } = {}) {
+  // Dealt once per visit, so the lines do not change while they are typed.
+  const [messages] = useState(nextMessages);
   const { state, times } = useLoadingChat(messages);
   const scrollRef = useRef<ScrollView>(null);
   const doneCount = state.shown;
