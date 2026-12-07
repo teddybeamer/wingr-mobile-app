@@ -7,7 +7,7 @@
 // Bump AI_CONSENT_VERSION whenever the recipients or the wording change in a way
 // that needs a fresh decision: every stored consent with another version stops
 // counting, so all users are asked again.
-export const AI_CONSENT_VERSION = "2026-11-v1";
+export const AI_CONSENT_VERSION = "2026-12-v1";
 
 // The recipients named in the consent text, in the words shown to the user.
 export const AI_CONSENT_RECIPIENTS = [
