@@ -7,6 +7,7 @@ import { BlurView } from "expo-blur";
 import * as Haptics from "expo-haptics";
 import {
   type ReactNode,
+  type RefObject,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -82,6 +83,7 @@ const TAB_BAR_SCROLL_GAP = spacing.xl;
 
 export function HomeScreen({
   holdReveal = false,
+  logoRef,
   onAccountDeleted,
   onGetReplies,
   onStartConversation,
@@ -91,7 +93,10 @@ export function HomeScreen({
   tabBarSpace = 0,
 }: {
   // While true (the launch splash still covers the app) the entrance waits.
+  // The splash's mark lands on the logo, so the logo is in place from the start.
   holdReveal?: boolean;
+  // The logo's place, which its entrance does not move.
+  logoRef?: RefObject<View | null>;
   onAccountDeleted: () => Promise<void>;
   onGetReplies: () => void;
   onStartConversation?: () => void;
@@ -149,6 +154,7 @@ export function HomeScreen({
     }
     preparedTokenRef.current = revealToken;
     reveals.forEach((value) => value.setValue(0));
+    if (holdReveal) reveals[LOGO].setValue(1);
     setIsInteractive(false);
     setQuoteState("hidden");
   }, [revealToken, reveals]);
@@ -278,9 +284,11 @@ export function HomeScreen({
     <View style={styles.screen}>
       {/* Logo, quote bubble and More (Figma 6940:468). */}
       <View style={styles.header}>
-        <Animated.View style={getLogoRevealStyle(reveals[LOGO])}>
-          <WingrLogoMark size={HEADER_ROW_HEIGHT} />
-        </Animated.View>
+        <View collapsable={false} ref={logoRef}>
+          <Animated.View style={getLogoRevealStyle(reveals[LOGO])}>
+            <WingrLogoMark size={HEADER_ROW_HEIGHT} />
+          </Animated.View>
+        </View>
         <Animated.View
           style={[styles.quoteBubble, getBubbleRevealStyle(reveals[BUBBLE])]}
         >

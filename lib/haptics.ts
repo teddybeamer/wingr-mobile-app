@@ -19,3 +19,8 @@ export function successHaptic() {
     Haptics.NotificationFeedbackType.Success,
   ).catch(() => {});
 }
+
+// The launch splash's blue slamming in.
+export function slamHaptic() {
+  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
+}

@@ -12,6 +12,7 @@ import {
   Component,
   type ComponentType,
   type ReactNode,
+  type RefObject,
   useEffect,
   useRef,
   useState,
@@ -67,6 +68,7 @@ import {
   routeForCustomerInfo,
   type LaunchRoute,
 } from "./lib/launch-routing";
+import { getLaunchDestination, type LaunchDestination } from "./lib/launch-splash";
 import { LaunchSplash } from "./components/LaunchSplash";
 import {
   AiConsentProvider,
@@ -188,24 +190,47 @@ export default function App() {
   const [showLaunchSplash, setShowLaunchSplash] = useState(
     Platform.OS === "ios",
   );
+  // The splash's mark has landed and the app shows behind it.
+  const [launchUncovered, setLaunchUncovered] = useState(false);
+  const [launchDestination, setLaunchDestination] =
+    useState<LaunchDestination | null>(null);
+  const homeLogoRef = useRef<View>(null);
 
   return (
     <SafeAreaProvider initialMetrics={initialWindowMetrics}>
       <AiConsentProvider>
-        <WingrApp launchSplashVisible={showLaunchSplash} />
+        <WingrApp
+          homeLogoRef={homeLogoRef}
+          launchSplashVisible={showLaunchSplash && !launchUncovered}
+          onLaunchDestination={setLaunchDestination}
+        />
         {/* Inside the provider: previews render components that use consent. */}
         {DevPreviewLauncher ? <DevPreviewLauncher /> : null}
       </AiConsentProvider>
       {showLaunchSplash ? (
-        <LaunchSplash onFinish={() => setShowLaunchSplash(false)} />
+        <LaunchSplash
+          destination={launchDestination}
+          onFinish={() => setShowLaunchSplash(false)}
+          onUncover={() => setLaunchUncovered(true)}
+          targetRef={homeLogoRef}
+        />
       ) : null}
     </SafeAreaProvider>
   );
 }
 
 // launchSplashVisible: the animated splash still covers the app, so Home holds
-// its entrance animation until it is gone.
-function WingrApp({ launchSplashVisible }: { launchSplashVisible: boolean }) {
+// its entrance animation until it is gone. The splash in turn waits for
+// onLaunchDestination, and lands on homeLogoRef when that is Home.
+function WingrApp({
+  homeLogoRef,
+  launchSplashVisible,
+  onLaunchDestination,
+}: {
+  homeLogoRef: RefObject<View | null>;
+  launchSplashVisible: boolean;
+  onLaunchDestination: (destination: LaunchDestination | null) => void;
+}) {
   const [screen, setScreen] = useState<Screen | null>(null);
   const [authenticatedUserId, setAuthenticatedUserId] = useState<string | null>(
     null,
@@ -256,6 +281,15 @@ function WingrApp({ launchSplashVisible }: { launchSplashVisible: boolean }) {
     [fontFamilies.bodyRegular]: require("./assets/fonts/UncutSans-Regular.otf"),
     [fontFamilies.bodySemibold]: require("./assets/fonts/UncutSans-Semibold.otf"),
   });
+
+  const launchDestination = getLaunchDestination({
+    fontsLoaded,
+    launchError,
+    screen,
+  });
+  useEffect(() => {
+    onLaunchDestination(launchDestination);
+  }, [launchDestination, onLaunchDestination]);
 
   useEffect(() => {
     if (error?.kind === "permission")
@@ -597,6 +631,7 @@ function WingrApp({ launchSplashVisible }: { launchSplashVisible: boolean }) {
           {screen === "landing" ? (
             <HomeScreen
               holdReveal={launchSplashVisible}
+              logoRef={homeLogoRef}
               onGetReplies={() => setScreen("choose")}
               onStartConversation={() => setScreen("startChoose")}
               onAccountDeleted={handleAccountDeleted}

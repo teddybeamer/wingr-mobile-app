@@ -14,6 +14,7 @@ import {
   StartLoadingPreview,
   TheAnglePreview,
 } from "./StartConversationPreview";
+import { SplashPreview } from "./SplashPreview";
 import { ToneSheetPreview } from "./ToneSheetPreview";
 import { PreviewModalPreview } from "./PreviewModalPreview";
 import {
@@ -36,6 +37,31 @@ export const PREVIEWS: PreviewEntry[] = [
     id: "foundations",
     title: "Foundations (fonts, colors, assets)",
     render: () => <FoundationsPreview />,
+  },
+  {
+    id: "splash",
+    title: "Launch splash · to Home",
+    render: () => <SplashPreview destination="home" />,
+  },
+  {
+    id: "splash-slow",
+    title: "Launch splash · slow launch (4 s)",
+    render: () => <SplashPreview destination="home" loadingMs={4000} />,
+  },
+  {
+    id: "splash-timeout",
+    title: "Launch splash · never ready (fades after 8 s)",
+    render: () => <SplashPreview destination="home" loadingMs={60000} />,
+  },
+  {
+    id: "splash-other",
+    title: "Launch splash · to onboarding or paywall",
+    render: () => <SplashPreview destination="other" />,
+  },
+  {
+    id: "splash-reduce-motion",
+    title: "Launch splash · Reduce Motion",
+    render: () => <SplashPreview destination="home" reduceMotion />,
   },
   {
     id: "home",

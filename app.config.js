@@ -51,7 +51,7 @@ export default {
         'expo-splash-screen',
         {
           ios: {
-            backgroundColor: '#1970FD',
+            backgroundColor: '#080808',
           },
         },
       ],
