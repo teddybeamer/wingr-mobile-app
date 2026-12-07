@@ -1,6 +1,6 @@
 import { GalleryAdd } from "@solar-icons/react-native/Linear";
 import * as Haptics from "expo-haptics";
-import { type ReactNode, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import {
   Animated,
   Easing,
@@ -15,7 +15,6 @@ import { FadeInImage } from "../components/FadeInImage";
 import { HeaderBackButton } from "../components/HeaderBackButton";
 import { ScreenHeader, ScreenHeaderTitle } from "../components/ScreenHeader";
 import { StageColumn } from "../components/StageColumn";
-import { DockedTabBar } from "../components/TabBar";
 import { CHOOSE_HERO_IMAGE } from "../lib/choose-hero";
 import { colors, iconSizes, radii, spacing, typography } from "../theme";
 
@@ -33,7 +32,7 @@ export function ChooseScreenshotScreen({
   heroImage = CHOOSE_HERO_IMAGE,
   onBack,
   onChooseScreenshot,
-  tabBar,
+  tabBarSpace = 0,
   title = "Replies",
 }: {
   body?: string;
@@ -41,8 +40,8 @@ export function ChooseScreenshotScreen({
   heroImage?: ImageSourcePropType;
   onBack: () => void;
   onChooseScreenshot: () => void;
-  // The app's tab bar, docked at the bottom.
-  tabBar?: ReactNode;
+  // Room kept at the bottom for the app's tab bar.
+  tabBarSpace?: number;
   title?: string;
 }) {
   const entry = useRef(new Animated.Value(0)).current;
@@ -72,7 +71,7 @@ export function ChooseScreenshotScreen({
   };
 
   return (
-    <View style={styles.screen}>
+    <View style={[styles.screen, { paddingBottom: tabBarSpace }]}>
       <ScreenHeader
         center={<ScreenHeaderTitle>{title}</ScreenHeaderTitle>}
         left={<HeaderBackButton onPress={onBack} />}
@@ -105,7 +104,6 @@ export function ChooseScreenshotScreen({
         }
         stage={<FadeInImage source={heroImage} style={styles.stageImage} />}
       />
-      {tabBar ? <DockedTabBar>{tabBar}</DockedTabBar> : null}
     </View>
   );
 }

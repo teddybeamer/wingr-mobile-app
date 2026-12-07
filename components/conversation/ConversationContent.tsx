@@ -114,7 +114,7 @@ const TONE_EMOJIS: Record<ReplyTone, string> = {
 
 const TONE_OPTIONS: ToneOption[] = [
   { value: "playful", label: "Playful", emoji: TONE_EMOJIS.playful },
-  { value: "direct", label: "Direct", emoji: TONE_EMOJIS.direct },
+  { value: "direct", label: "Bold", emoji: TONE_EMOJIS.direct },
   {
     value: "casualSmallTalk",
     label: "Casual",
@@ -822,8 +822,6 @@ type RepliesContentProps = {
   showTypingIndicator?: boolean;
   // Analytics event sent when a card is copied.
   copyEvent?: string;
-  // 16 px card text instead of 22 (Start Conversation's openers).
-  compactText?: boolean;
 };
 
 export function RepliesContent({
@@ -840,7 +838,6 @@ export function RepliesContent({
   showTypingIndicator = false,
   maxReplies,
   copyEvent = "reply_copied",
-  compactText = false,
 }: RepliesContentProps) {
   const [copiedReplyId, setCopiedReplyId] = useState<string | null>(null);
   const [copyAnimationVersion, setCopyAnimationVersion] = useState(0);
@@ -887,7 +884,6 @@ export function RepliesContent({
       {displayedReplies.map((reply, index) => (
         <ReplyCard
           animateEntry={reply.id === lastGeneratedReplyId}
-          compactText={compactText}
           copyAnimationVersion={copyAnimationVersion}
           copied={copiedReplyId === reply.id}
           key={reply.id}
@@ -1079,7 +1075,6 @@ function useActionButtonPressAnimation() {
 
 function ReplyCard({
   animateEntry = false,
-  compactText = false,
   copyAnimationVersion,
   copied,
   onCopy,
@@ -1089,7 +1084,6 @@ function ReplyCard({
   reply,
 }: {
   animateEntry?: boolean;
-  compactText?: boolean;
   copyAnimationVersion: number;
   copied: boolean;
   onCopy: () => void;
@@ -1144,7 +1138,6 @@ function ReplyCard({
     >
       {presentation === "mainFeed" ? (
         <MainFeedReplyCard
-          compactText={compactText}
           copied={copied}
           copyAnimationVersion={copyAnimationVersion}
           onCopy={onCopy}
@@ -1192,13 +1185,11 @@ function ReplyCard({
 }
 
 function MainFeedReplyCard({
-  compactText,
   copied,
   copyAnimationVersion,
   onCopy,
   reply,
 }: {
-  compactText: boolean;
   copied: boolean;
   copyAnimationVersion: number;
   onCopy: () => void;
@@ -1262,13 +1253,7 @@ function MainFeedReplyCard({
               ]}
             />
           </View>
-          <Text
-            maxFontSizeMultiplier={1.2}
-            style={[
-              styles.mainFeedReplyText,
-              compactText && styles.mainFeedReplyTextCompact,
-            ]}
-          >
+          <Text maxFontSizeMultiplier={1.2} style={styles.mainFeedReplyText}>
             {reply.text || "Reply unavailable"}
           </Text>
         </View>
@@ -1591,8 +1576,6 @@ const styles = StyleSheet.create({
     ...typography.replyText,
     color: colors.neutral50,
   },
-  // Start Conversation's openers (Figma 6940:161): 16 px.
-  mainFeedReplyTextCompact: { fontSize: 16 },
   mainFeedToneChip: {
     alignItems: "center",
     borderRadius: 20,

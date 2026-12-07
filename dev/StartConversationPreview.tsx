@@ -92,7 +92,6 @@ export function OpenersScreenPreview({
   return (
     <RepliesScreen
       actionLabel="Get Opener"
-      compactReplies
       stageBackdrop={START_STAGE_BACKDROP_IMAGE}
       insight={<TheAngleCard angle={MOCK_ANGLE} />}
       isGeneratingReplies={generating}

@@ -35,7 +35,7 @@ import type { ReplyTone } from "./types/wingr";
 import { OnboardingFlow } from "./onboarding/OnboardingFlow";
 import { BackButton } from "./components/BackButton";
 import { HomeMoreSheet } from "./components/HomeMoreSheet";
-import { type AppTab, TabBar } from "./components/TabBar";
+import { type AppTab, TabBar, useTabBarSpace } from "./components/TabBar";
 import { useConversationFlow } from "./hooks/useConversationFlow";
 import { useOpenerFlow } from "./hooks/useOpenerFlow";
 import { TheAngleCard } from "./components/conversation/TheAngleCard";
@@ -132,6 +132,16 @@ type Screen =
   | "startAnalyzing"
   | "openers";
 
+// The screens that show the tab bar, and the tab each belongs to. Not the
+// results, which have their own action bar, nor the loading screens.
+const SCREEN_TABS: Partial<Record<Screen, AppTab>> = {
+  choose: "replies",
+  landing: "home",
+  startChoose: "openers",
+  startUpload: "openers",
+  upload: "replies",
+};
+
 type BootErrorBoundaryProps = {
   children: ReactNode;
 };
@@ -217,6 +227,7 @@ function WingrApp({ launchSplashVisible }: { launchSplashVisible: boolean }) {
   // Whether Home's next entrance includes the tab bar: only when arriving from
   // a screen without it (launch, onboarding), not when switching tabs.
   const [landingTabBarEntrance, setLandingTabBarEntrance] = useState(true);
+  const tabBarSpace = useTabBarSpace();
   const uploadRevealVersionRef = useRef(0);
   const launchGenerationRef = useRef(0);
   const [uploadRevealToken, setUploadRevealToken] = useState<number | null>(
@@ -408,8 +419,7 @@ function WingrApp({ launchSplashVisible }: { launchSplashVisible: boolean }) {
     setLandingRevealToken(landingRevealVersionRef.current);
   };
 
-  // The tab bar on Home and on the first two steps of each flow. Each tab
-  // opens the start of its flow.
+  // Each tab opens the start of its flow.
   const handleSelectTab = (tab: AppTab) => {
     if (tab === "home") {
       // Home remounts, so replay its entrance (the bar itself stays put).
@@ -422,13 +432,7 @@ function WingrApp({ launchSplashVisible }: { launchSplashVisible: boolean }) {
     }
   };
 
-  const renderTabBar = (active: AppTab) => (
-    <TabBar
-      active={active}
-      onSelect={handleSelectTab}
-      showOpeners={START_CONVERSATION_ENABLED}
-    />
-  );
+  const activeTab = SCREEN_TABS[screen];
 
   const handleEnterLanding = async () => {
     if (authenticatedUserId) {
@@ -592,7 +596,6 @@ function WingrApp({ launchSplashVisible }: { launchSplashVisible: boolean }) {
 
           {screen === "landing" ? (
             <HomeScreen
-              animateTabBar={landingTabBarEntrance}
               holdReveal={launchSplashVisible}
               onGetReplies={() => setScreen("choose")}
               onStartConversation={() => setScreen("startChoose")}
@@ -603,6 +606,7 @@ function WingrApp({ launchSplashVisible }: { launchSplashVisible: boolean }) {
                 );
               }}
               revealToken={landingRevealToken}
+              tabBarSpace={tabBarSpace}
             />
           ) : null}
 
@@ -614,7 +618,7 @@ function WingrApp({ launchSplashVisible }: { launchSplashVisible: boolean }) {
                 setScreen("landing");
               }}
               onChooseScreenshot={handlePickScreenshotForUpload}
-              tabBar={renderTabBar("replies")}
+              tabBarSpace={tabBarSpace}
             />
           ) : null}
 
@@ -636,7 +640,7 @@ function WingrApp({ launchSplashVisible }: { launchSplashVisible: boolean }) {
               }}
               revealToken={uploadRevealToken}
               selectedScreenshotUri={selectedScreenshotUri}
-              tabBar={renderTabBar("replies")}
+              tabBarSpace={tabBarSpace}
             />
           ) : null}
 
@@ -677,7 +681,7 @@ function WingrApp({ launchSplashVisible }: { launchSplashVisible: boolean }) {
                 setScreen("landing");
               }}
               onChooseScreenshot={handlePickProfileScreenshot}
-              tabBar={renderTabBar("openers")}
+              tabBarSpace={tabBarSpace}
               title="Openers"
             />
           ) : null}
@@ -701,7 +705,7 @@ function WingrApp({ launchSplashVisible }: { launchSplashVisible: boolean }) {
               revealToken={uploadRevealToken}
               selectedScreenshotUri={opener.selectedScreenshotUri}
               stageBackdrop={START_STAGE_BACKDROP_IMAGE}
-              tabBar={renderTabBar("openers")}
+              tabBarSpace={tabBarSpace}
               title="Openers"
             />
           ) : null}
@@ -716,7 +720,6 @@ function WingrApp({ launchSplashVisible }: { launchSplashVisible: boolean }) {
           {screen === "openers" && opener.angle ? (
             <RepliesScreen
               actionLabel="Get Opener"
-              compactReplies
               stageBackdrop={START_STAGE_BACKDROP_IMAGE}
               copyEvent="opener_copied"
               insight={<TheAngleCard angle={opener.angle} />}
@@ -735,6 +738,22 @@ function WingrApp({ launchSplashVisible }: { launchSplashVisible: boolean }) {
               selectedScreenshotUri={opener.selectedScreenshotUri}
               selectedTone={opener.selectedTone}
               title="Openers"
+            />
+          ) : null}
+
+          {/* Above the screens and mounted across them, so its bubble can travel
+              from tab to tab. With Home's first entrance it waits for Home to
+              start (which clears the token). */}
+          {activeTab ? (
+            <TabBar
+              active={activeTab}
+              onSelect={handleSelectTab}
+              revealed={
+                screen !== "landing" ||
+                !landingTabBarEntrance ||
+                landingRevealToken === null
+              }
+              showOpeners={START_CONVERSATION_ENABLED}
             />
           ) : null}
 

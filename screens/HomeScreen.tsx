@@ -32,14 +32,6 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { PreloadImage } from "../components/FadeInImage";
 import { RevealText, type RevealTextState } from "../components/RevealText";
 import { HomeMoreSheet } from "../components/HomeMoreSheet";
-import {
-  TAB_BAR_BOTTOM,
-  TAB_BAR_SIDE_INSET,
-  TabBar,
-  type TabBarLook,
-  resolveTabBarLook,
-  useTabBarOverhang,
-} from "../components/TabBar";
 import { MoreButton } from "../components/MoreButton";
 import { WingrLogoMark } from "../components/WingrLogoMark";
 import { CHOOSE_HERO_IMAGE } from "../lib/choose-hero";
@@ -76,25 +68,19 @@ const REVEAL_DELAYS_MS = {
   cardStagger: 70,
   firstCard: 200,
   quote: 340,
-  // After the last card.
-  tabBar: 70,
 };
 const REVEAL_SPRING = { friction: 11, tension: 150 } as const;
-type RevealIndex = 0 | 1 | 2 | 3 | 4;
+type RevealIndex = 0 | 1 | 2 | 3;
 const LOGO: RevealIndex = 0;
 const BUBBLE: RevealIndex = 1;
 const START_CARD: RevealIndex = 2;
 const REPLIES_CARD: RevealIndex = 3;
-const TAB_BAR: RevealIndex = 4;
-// The floating tab bar sits where the Replies action bar does; the cards
-// scroll clear of it with this gap.
 // How far the card's fade reaches past its bottom and sides.
 const GRADIENT_BLEED = 2;
+// Between the last card and the tab bar when scrolled to the end.
 const TAB_BAR_SCROLL_GAP = spacing.xl;
-const TAB_BAR_FALLBACK_HEIGHT = 62;
 
 export function HomeScreen({
-  animateTabBar = true,
   holdReveal = false,
   onAccountDeleted,
   onGetReplies,
@@ -102,11 +88,8 @@ export function HomeScreen({
   onRevealStarted,
   revealToken,
   showStartConversation = START_CONVERSATION_ENABLED,
-  tabBarLook = "auto",
+  tabBarSpace = 0,
 }: {
-  // Whether the tab bar is part of the entrance. Off when the user comes back
-  // from a screen that already shows the bar, so it stays put.
-  animateTabBar?: boolean;
   // While true (the launch splash still covers the app) the entrance waits.
   holdReveal?: boolean;
   onAccountDeleted: () => Promise<void>;
@@ -115,8 +98,8 @@ export function HomeScreen({
   onRevealStarted: (revealToken: number) => void;
   revealToken: number | null;
   showStartConversation?: boolean;
-  // Dev UI preview only: compare tab bar looks.
-  tabBarLook?: TabBarLook;
+  // How much of the bottom the app's tab bar covers; the cards scroll under it.
+  tabBarSpace?: number;
 }) {
   const insets = useSafeAreaInsets();
   const { height: windowHeight, width: windowWidth } = useWindowDimensions();
@@ -139,9 +122,7 @@ export function HomeScreen({
     new Animated.Value(1),
     new Animated.Value(1),
     new Animated.Value(1),
-    new Animated.Value(1),
   ]).current;
-  const [tabBarHeight, setTabBarHeight] = useState(TAB_BAR_FALLBACK_HEIGHT);
   const [quoteState, setQuoteState] = useState<RevealTextState>(
     revealToken === null ? "shown" : "hidden",
   );
@@ -167,12 +148,9 @@ export function HomeScreen({
       quoteTimerRef.current = null;
     }
     preparedTokenRef.current = revealToken;
-    reveals.forEach((value, index) => {
-      if (index !== TAB_BAR || animateTabBar) value.setValue(0);
-    });
+    reveals.forEach((value) => value.setValue(0));
     setIsInteractive(false);
     setQuoteState("hidden");
-    // animateTabBar is read when a new token arrives; it is set with it.
   }, [revealToken, reveals]);
 
   useEffect(
@@ -209,16 +187,6 @@ export function HomeScreen({
         index,
       })),
     ];
-    if (animateTabBar) {
-      steps.push({
-        delay:
-          REVEAL_DELAYS_MS.firstCard +
-          (cards.length - 1) * REVEAL_DELAYS_MS.cardStagger +
-          REVEAL_DELAYS_MS.tabBar,
-        index: TAB_BAR,
-      });
-    }
-
     animationRef.current = Animated.parallel(
       steps.map(({ delay, index }) =>
         Animated.sequence([
@@ -274,15 +242,7 @@ export function HomeScreen({
   const cardCount = showStartConversation ? 2 : 1;
   const cardSide = Math.max(0, viewport.width - layout.pageGutter * 2);
   // Room under the last card so it can scroll clear of the tab bar.
-  // The full-width bar sits on the physical bottom edge, hanging this far
-  // below the screen; the floating pill sits above the safe area.
-  const screenBottom = useTabBarOverhang();
-  const tabBarOverhang = screenBottom.overhang;
-  const fullWidthTabBar = resolveTabBarLook(tabBarLook) === "fullWidth";
-  const cardsBottomPadding =
-    (fullWidthTabBar
-      ? Math.max(0, tabBarHeight - tabBarOverhang)
-      : tabBarHeight + TAB_BAR_BOTTOM) + TAB_BAR_SCROLL_GAP;
+  const cardsBottomPadding = tabBarSpace + TAB_BAR_SCROLL_GAP;
   const squaresHeight =
     cardCount * cardSide +
     (cardCount - 1) * spacing.xl +
@@ -315,11 +275,7 @@ export function HomeScreen({
   });
 
   return (
-    <View
-      onLayout={screenBottom.onLayout}
-      ref={screenBottom.ref}
-      style={styles.screen}
-    >
+    <View style={styles.screen}>
       {/* Logo, quote bubble and More (Figma 6940:468). */}
       <View style={styles.header}>
         <Animated.View style={getLogoRevealStyle(reveals[LOGO])}>
@@ -400,30 +356,6 @@ export function HomeScreen({
           title="Keep the Vibe Alive"
         />
       </ScrollView>
-      <Animated.View
-        onLayout={({ nativeEvent }) => {
-          const height = Math.round(nativeEvent.layout.height);
-          setTabBarHeight((current) => (current === height ? current : height));
-        }}
-        pointerEvents="box-none"
-        style={[
-          fullWidthTabBar
-            ? [styles.tabBarSlotFullWidth, { bottom: -tabBarOverhang }]
-            : styles.tabBarSlot,
-          getTabBarRevealStyle(reveals[TAB_BAR]),
-        ]}
-      >
-        <TabBar
-          active="home"
-          disabled={!isInteractive}
-          look={tabBarLook}
-          onSelect={(tab) => {
-            if (tab === "replies") onGetReplies();
-            if (tab === "openers") onStartConversation?.();
-          }}
-          showOpeners={showStartConversation && Boolean(onStartConversation)}
-        />
-      </Animated.View>
       <PreloadImage
         height={heroPreloadWidth / layout.stageAspectRatio}
         source={CHOOSE_HERO_IMAGE}
@@ -431,25 +363,6 @@ export function HomeScreen({
       />
     </View>
   );
-}
-
-// The tab bar rises into place from just below.
-function getTabBarRevealStyle(value: Animated.Value) {
-  return {
-    opacity: value.interpolate({
-      extrapolate: "clamp",
-      inputRange: [0, 1],
-      outputRange: [0, 1],
-    }),
-    transform: [
-      {
-        translateY: value.interpolate({
-          inputRange: [0, 1],
-          outputRange: [16, 0],
-        }),
-      },
-    ],
-  };
 }
 
 // The logo pops in from a little smaller.
@@ -757,14 +670,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
     flex: 1,
   },
-  // Floating where the Replies action bar sits.
-  tabBarSlot: {
-    bottom: TAB_BAR_BOTTOM,
-    left: TAB_BAR_SIDE_INSET,
-    position: "absolute",
-    right: TAB_BAR_SIDE_INSET,
-  },
-  tabBarSlotFullWidth: { left: 0, position: "absolute", right: 0 },
   startImage: { height: "134.81%", top: "-21.1%" },
   subtitle: {
     ...typography.body,

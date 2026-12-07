@@ -41,19 +41,16 @@ const FROSTED_RIM = "rgba(255, 255, 255, 0.12)";
 // and the tab bar so they read as one family.
 export function FloatingBar({
   children,
-  glass = true,
   onLayout,
   padding,
   style,
 }: {
   children: ReactNode;
-  // false forces the frosted pill (to compare the two in the dev preview).
-  glass?: boolean;
   onLayout?: (event: LayoutChangeEvent) => void;
   padding: number;
   style?: StyleProp<ViewStyle>;
 }) {
-  if (glass && LiquidGlassView) {
+  if (LiquidGlassView) {
     return (
       // A plain wrapper takes the placement and reports the size, which the
       // screens' scroll math relies on.

@@ -1,19 +1,21 @@
 import { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
-  LIQUID_GLASS_AVAILABLE,
-  resolveTabBarLook,
+  type AppTab,
+  SYSTEM_TAB_BAR_AVAILABLE,
+  TabBar,
   type TabBarLook,
+  useTabBarSpace,
 } from "../components/TabBar";
 import { HomeScreen } from "../screens/HomeScreen";
 import { colors } from "../theme";
 
-// Without Liquid Glass in the build, "glass" shows the frosted pill.
-const TAB_BAR_LOOKS: { label: string; look: "glass" | "fullWidth" }[] = [
+const TAB_BAR_LOOKS: { label: string; look: TabBarLook }[] = [
   {
-    label: LIQUID_GLASS_AVAILABLE ? "Liquid Glass" : "Glass (rebuild)",
-    look: "glass",
+    label: SYSTEM_TAB_BAR_AVAILABLE ? "Apple" : "Apple (rebuild)",
+    look: "auto",
   },
   { label: "Fallback", look: "fullWidth" },
 ];
@@ -34,9 +36,15 @@ export function HomePreview({
     animated ? 1 : null,
   );
   const [tabBarLook, setTabBarLook] = useState(lastTabBarLook);
+  // Tabs only move the bubble here; Home stays.
+  const [activeTab, setActiveTab] = useState<AppTab>("home");
+  const tabBarSpace = useTabBarSpace(tabBarLook);
+  const insets = useSafeAreaInsets();
+  // As the app's SafeAreaView does.
+  const paddingBottom = Platform.OS === "ios" ? insets.bottom : 0;
 
   return (
-    <View style={styles.fill}>
+    <View style={[styles.fill, { paddingBottom }]}>
       <HomeScreen
         key={replayCount}
         onAccountDeleted={async () => {}}
@@ -47,12 +55,19 @@ export function HomePreview({
         }
         revealToken={revealToken}
         showStartConversation={showStartConversation}
-        tabBarLook={tabBarLook}
+        tabBarSpace={tabBarSpace}
+      />
+      <TabBar
+        active={activeTab}
+        look={tabBarLook}
+        onSelect={setActiveTab}
+        revealed={revealToken === null}
+        showOpeners={showStartConversation}
       />
       <View pointerEvents="box-none" style={styles.controls}>
         <View style={styles.switch}>
           {TAB_BAR_LOOKS.map(({ label, look }) => {
-            const selected = look === resolveTabBarLook(tabBarLook);
+            const selected = look === tabBarLook;
             return (
               <Pressable
                 accessibilityRole="button"

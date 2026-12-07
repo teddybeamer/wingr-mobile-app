@@ -11,7 +11,7 @@ export const toneStyles: Record<
     // 1 px stroke around the whole card: the tone colour at 10 %.
     cardBorder: string;
     chipBackground: string;
-    // Only the Direct chip has a border in the design.
+    // Only the Bold (direct) chip has a border in the design.
     chipBorder: string | null;
     emoji: string;
     glow: string;

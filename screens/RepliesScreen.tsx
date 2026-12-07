@@ -54,7 +54,6 @@ const REPLIES_SCREEN = {
 // The Angle (`insight`), its title and its own labels.
 export function RepliesScreen({
   actionLabel,
-  compactReplies = false,
   copyEvent,
   insight,
   isGeneratingReplies,
@@ -73,8 +72,6 @@ export function RepliesScreen({
   vibeCheck,
 }: {
   actionLabel?: string;
-  // 16 px card text (Start Conversation's openers).
-  compactReplies?: boolean;
   copyEvent?: string;
   // Replaces the Vibe Check card.
   insight?: ReactNode;
@@ -339,7 +336,6 @@ export function RepliesScreen({
             </View>
           ) : null}
           <RepliesContent
-            compactText={compactReplies}
             copyEvent={copyEvent}
             isGenerating={isGeneratingReplies}
             lastGeneratedReplyId={lastGeneratedReplyId}
