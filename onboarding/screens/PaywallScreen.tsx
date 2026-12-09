@@ -145,9 +145,6 @@ export function PaywallScreen(props: OnboardingScreenProps) {
         >
           <View style={styles.planCopy}>
             <Text style={styles.planName}>Weekly Plan</Text>
-            <Text style={styles.planAllowance}>
-              Unlimited replies, openers + vibe checks
-            </Text>
           </View>
           <View style={styles.priceCopy}>
             <Text style={styles.price}>
@@ -175,9 +172,6 @@ export function PaywallScreen(props: OnboardingScreenProps) {
         >
           <View style={styles.planCopy}>
             <Text style={styles.planName}>Monthly Plan</Text>
-            <Text style={styles.planAllowance}>
-              Unlimited replies, openers + vibe checks
-            </Text>
           </View>
           <View style={styles.priceCopy}>
             <Text style={styles.price}>
@@ -244,13 +238,6 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingHorizontal: 30,
     paddingVertical: 16,
-  },
-  planAllowance: {
-    color: "#D4D4D4",
-    fontFamily: "ClashGrotesk",
-    fontSize: 14,
-    fontWeight: "500",
-    lineHeight: 17,
   },
   planCopy: {
     flex: 1,
