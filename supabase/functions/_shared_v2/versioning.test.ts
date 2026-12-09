@@ -96,13 +96,23 @@ test("the v2 endpoint wires only v2 handler code and the unchanged shared securi
     index,
     /_shared\/(analyze-conversation|openrouter|prompting)\.ts/,
   );
-  // Same secrets as v1 (project-wide); nothing endpoint-specific.
+  // The same secrets as v1 (project-wide) plus the key with the strict ZDR
+  // guardrail; v1 keeps the existing key only.
   const v1Index = read("../ai-conversation/index.ts");
   const envNames = (source: string) =>
     [...source.matchAll(/Deno\.env\.get\("([A-Z_]+)"\)/g)]
       .map((m) => m[1])
       .sort();
-  assert.deepEqual(envNames(index), envNames(v1Index));
+  assert.deepEqual(
+    envNames(index),
+    [...envNames(v1Index), "OPENROUTER_ZDR_API_KEY"].sort(),
+  );
+  assert.doesNotMatch(v1Index, /OPENROUTER_ZDR_API_KEY/);
+  assert.match(
+    read("../ai-opener/index.ts"),
+    /handleOpenerRequest\(request, Deno\.env\.get\("OPENROUTER_ZDR_API_KEY"\)/,
+  );
+  assert.doesNotMatch(read("../ai-opener/index.ts"), /"OPENROUTER_API_KEY"/);
 });
 
 test("the v1 endpoint still serves the original contract from the original shared modules", () => {

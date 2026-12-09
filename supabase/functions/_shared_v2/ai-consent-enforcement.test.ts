@@ -268,6 +268,7 @@ test("Get Replies needs the consent of the text the app shows before anything is
     const response = await handleConversationRequest(request, "key", {
       ...options,
       consentVerifier: storedConsent(stored),
+      legacyApiKey: "legacy-key",
     });
     assert.equal(response.status, status, `${header} / ${stored}`);
     if (status === 403) {
@@ -310,6 +311,7 @@ test("TEMPORARY: WiNGR 1.0 is answered by Gemini on Vertex, WiNGR 1.1 by DeepSee
     const response = await handleConversationRequest(request, "key", {
       ...options,
       consentVerifier: storedConsent(stored),
+      legacyApiKey: "legacy-key",
       fetchImpl: (async (_url: unknown, init?: RequestInit) => {
         sent.push(JSON.parse(String(init?.body)));
         return options.fetchImpl(_url as never, init);
@@ -339,5 +341,49 @@ test("Openers need the current consent, with or without the header", async () =>
     assert.equal(response.status, 403);
     assert.equal((await response.json()).code, "ai_consent_required");
     assert.deepEqual(calls, untouched);
+  }
+});
+
+test("TEMPORARY: WiNGR 1.0 uses the existing key, WiNGR 1.1 the ZDR key, with no fallback between them", async () => {
+  const send = async (
+    header: string | undefined,
+    stored: string,
+    keys: { legacy: string; zdr: string },
+  ) => {
+    const used: (string | null)[] = [];
+    const { calls, options } = createSpies();
+    const request = subscriptionRequest();
+    if (header) request.headers.set(AI_CONSENT_VERSION_HEADER, header);
+    else request.headers.delete(AI_CONSENT_VERSION_HEADER);
+    const response = await handleConversationRequest(request, keys.zdr, {
+      ...options,
+      consentVerifier: storedConsent(stored),
+      legacyApiKey: keys.legacy,
+      fetchImpl: (async (_url: unknown, init?: RequestInit) => {
+        used.push(new Headers(init?.headers).get("authorization"));
+        return options.fetchImpl(_url as never, init);
+      }) as typeof fetch,
+    });
+    return { calls, status: response.status, used };
+  };
+  const keys = { legacy: "legacy-key", zdr: "zdr-key" };
+  assert.deepEqual(
+    (await send(undefined, LEGACY_AI_CONSENT_VERSION, keys)).used,
+    ["Bearer legacy-key"],
+  );
+  assert.deepEqual(
+    (await send(AI_CONSENT_VERSION, AI_CONSENT_VERSION, keys)).used,
+    ["Bearer zdr-key"],
+  );
+  // A missing key fails before anything is sent or reserved; the other key is
+  // never tried.
+  for (const [header, stored, missing] of [
+    [undefined, LEGACY_AI_CONSENT_VERSION, { legacy: "", zdr: "zdr-key" }],
+    [AI_CONSENT_VERSION, AI_CONSENT_VERSION, { legacy: "legacy-key", zdr: "" }],
+  ] as const) {
+    const { calls, status, used } = await send(header, stored, missing);
+    assert.equal(status, 502);
+    assert.deepEqual(used, []);
+    assert.equal(calls.reserve, 0);
   }
 });

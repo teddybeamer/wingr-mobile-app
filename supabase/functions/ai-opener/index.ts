@@ -34,7 +34,8 @@ const callerClient = createClient(supabaseUrl, publishableKey, {
 });
 
 Deno.serve((request) =>
-  handleOpenerRequest(request, Deno.env.get("OPENROUTER_API_KEY") ?? "", {
+  // Openers are WiNGR 1.1 only: always the key with the strict ZDR guardrail.
+  handleOpenerRequest(request, Deno.env.get("OPENROUTER_ZDR_API_KEY") ?? "", {
     consentVerifier,
     entitlementVerifier,
     async getVerifiedUserId(accessToken) {

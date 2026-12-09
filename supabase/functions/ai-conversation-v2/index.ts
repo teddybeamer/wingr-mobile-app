@@ -76,7 +76,9 @@ const callerClient = createClient(supabaseUrl, publishableKey, {
 });
 
 Deno.serve((request) =>
-  handleConversationRequest(request, Deno.env.get("OPENROUTER_API_KEY") ?? "", {
+  // The key with the strict ZDR guardrail (DeepSeek on Mistral, WiNGR 1.1).
+  // TEMPORARY: WiNGR 1.0's Gemini requests use the existing key, legacyApiKey.
+  handleConversationRequest(request, Deno.env.get("OPENROUTER_ZDR_API_KEY") ?? "", {
     consentVerifier,
     entitlementVerifier,
     async getVerifiedUserId(accessToken) {
@@ -84,6 +86,7 @@ Deno.serve((request) =>
       if (error || typeof data?.claims?.sub !== "string") return null;
       return data.claims.sub;
     },
+    legacyApiKey: Deno.env.get("OPENROUTER_API_KEY") ?? "",
     onboardingTrialManager,
     usageLimiter,
   }),

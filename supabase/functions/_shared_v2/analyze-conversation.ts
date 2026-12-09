@@ -25,6 +25,7 @@ import {
 import {
   aiConfigurationFor,
   analyzeConversationScreenshot,
+  LEGACY_AI_CONFIGURATION,
   type ProviderLatencyMeasurement,
 } from "./openrouter.ts";
 import type {
@@ -70,6 +71,10 @@ export type ConversationHandlerOptions = Omit<
   consentCoveredProviders?: readonly string[];
   entitlementVerifier?: RevenueCatEntitlementVerifier;
   getVerifiedUserId?: (accessToken: string) => Promise<string | null>;
+  // TEMPORARY (WiNGR 1.0): the OpenRouter key for LEGACY_AI_CONFIGURATION
+  // (Gemini). Every other request uses the handler's apiKey, the key with the
+  // strict ZDR guardrail. There is no fallback between the two keys.
+  legacyApiKey?: string;
   onboardingTrialManager?: OnboardingTrialManager;
   usageLimiter?: UsageLimiter;
 };
@@ -292,11 +297,14 @@ async function handleRequest(
     consentVerifier,
     entitlementVerifier,
     getVerifiedUserId,
+    legacyApiKey = "",
     onboardingTrialManager,
     usageLimiter,
     ...otherOptions
   } = options;
   const providerOptions = { ...otherOptions, configuration };
+  const providerApiKey =
+    configuration === LEGACY_AI_CONFIGURATION ? legacyApiKey : apiKey;
 
   const authentication = await authenticate(request, getVerifiedUserId);
   if ("response" in authentication) return authentication.response;
@@ -337,7 +345,7 @@ async function handleRequest(
       if (!onboardingTrialManager)
         throw new ConversationError("generation_protection_unavailable");
       return await handleDeviceCheckOnboardingRequest({
-        apiKey,
+        apiKey: providerApiKey,
         authenticatedUserId,
         input,
         manager: onboardingTrialManager,
@@ -380,7 +388,7 @@ async function handleRequest(
     let succeeded = false;
     trace.stage = "provider";
     try {
-      const result = await analyzeConversationScreenshot(input, apiKey, {
+      const result = await analyzeConversationScreenshot(input, providerApiKey, {
         ...providerOptions,
         signal: request.signal,
         onProviderLatency: (measurement) => {

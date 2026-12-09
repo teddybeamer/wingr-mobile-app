@@ -9,7 +9,9 @@ endpoint with the original screenshot, tone and context. Images are not resized 
 ## Configuration
 
 - Backend secrets/configuration (see `functions/.env.example`):
-  - `OPENROUTER_API_KEY`.
+  - `OPENROUTER_API_KEY` (v1, and temporarily Gemini for WiNGR 1.0 in v2).
+  - `OPENROUTER_ZDR_API_KEY`: a separate OpenRouter key with a strict ZDR guardrail, for
+    `ai-conversation-v2` (WiNGR 1.1) and `ai-opener`.
   - `APPLE_DEVICECHECK_ENVIRONMENT`: `development` for development builds and
     `production` for TestFlight and App Store builds.
   - `APPLE_DEVICECHECK_TEAM_ID`, `APPLE_DEVICECHECK_KEY_ID`, and
@@ -110,9 +112,14 @@ also needs a new consent text and version.
 **Temporary, until WiNGR 1.1 is released and 1.0 is retired:** Get Replies requests from
 WiNGR 1.0 (no consent header, consent `2026-11-v1`, which names Google Vertex AI) are answered
 by `LEGACY_AI_CONFIGURATION`: Gemini 3.8 Flash on `google-vertex/global`, reasoning `low`,
-exactly as before. `aiConfigurationFor` is the only place that decides this. To remove it,
-delete `LEGACY_AI_CONFIGURATION`, `aiConfigurationFor` and `LEGACY_AI_CONSENT_VERSION` with
-their tests; 1.0 is then refused as described below.
+exactly as before. `aiConfigurationFor` is the only place that decides this.
+The two configurations use separate OpenRouter keys: DeepSeek (WiNGR 1.1, and every
+`ai-opener` request) uses `OPENROUTER_ZDR_API_KEY`, a key with a strict ZDR guardrail;
+Gemini (WiNGR 1.0) uses the existing `OPENROUTER_API_KEY`. There is no fallback between
+the keys: a missing key fails the request before anything is sent or reserved. To remove it,
+delete `LEGACY_AI_CONFIGURATION`, `aiConfigurationFor`, `legacyApiKey` and
+`LEGACY_AI_CONSENT_VERSION` with their tests; 1.0 is then refused as described below.
+`OPENROUTER_API_KEY` is then only used by the frozen v1 endpoint.
 
 Deploy v2 with an explicit project ref and never with a bare `deploy`:
 
