@@ -72,7 +72,7 @@ WiNGR 1.0.0 (1) can still be installed.**
 | Endpoint | Source | Contract | Used by | Reasoning |
 | --- | --- | --- | --- | --- |
 | `ai-conversation` | `functions/ai-conversation`, `functions/_shared/*` (frozen) | includes `messages` | build 1 | `medium` (hard-coded) |
-| `ai-conversation-v2` | `functions/ai-conversation-v2`, `functions/_shared_v2/*` | compact: `replyable`, `vibeCheck`, `replies` | build 2 | `low` default, `AI_REASONING_EFFORT=medium` overrides |
+| `ai-conversation-v2` | `functions/ai-conversation-v2`, `functions/_shared_v2/*` | compact: `replyable`, `vibeCheck`, `replies` | build 2 | `none` (WiNGR 1.0 temporarily: Gemini, `low`) |
 | `ai-opener` | `functions/ai-opener`, `functions/_shared_v2/analyze-opener.ts`, `opener.ts`, `opener-prompting.ts` | Start Conversation: `angle`, `openers` | v1.1 (redesign) | same as v2 |
 
 `ai-opener` (Start Conversation) takes one dating-profile screenshot and returns
@@ -95,22 +95,24 @@ supabase functions deploy ai-opener --project-ref <verified-project-ref>
 provider request, handler). Authentication, RevenueCat verification, usage limits,
 DeviceCheck onboarding trials, CORS and the single `ConversationError` class are reused
 unchanged from `_shared`, and both endpoints use the same project secrets and database.
-The v2 endpoint needs no new secret. `AI_REASONING_EFFORT` is optional; leave it unset to
-use `low`.
+The v2 endpoint needs no new secret.
 
-Model selection (all optional; unset means Gemini on Google Vertex):
+v2 and `ai-opener` use one AI configuration, fixed in `_shared_v2/openrouter.ts`:
+DeepSeek V4.1 Flash (`deepseek/deepseek-v4.1-flash-1017`) served by Mistral
+(`provider.only: ["mistral/fp8"]`), reasoning `none`, ZDR and `data_collection: "deny"`,
+no fallbacks, strict JSON schema. Mistral's endpoint is strict zero data retention on
+OpenRouter (no safety retention). There is no model or reasoning secret; the earlier
+`AI_MODEL`, `AI_MODEL_REPLIES`, `AI_MODEL_OPENERS` and `AI_REASONING_EFFORT` are no longer
+read and can be unset. A provider the consent text does not name is refused with
+`ai_provider_not_disclosed` before anything is sent, so changing the model or the provider
+also needs a new consent text and version.
 
-| Secret | Used by | Falls back to |
-| --- | --- | --- |
-| `AI_MODEL_REPLIES` | `ai-conversation-v2` (Get Replies and the Vibe Check) | `AI_MODEL`, then Gemini |
-| `AI_MODEL_OPENERS` | `ai-opener` (Start Conversation) | `AI_MODEL`, then Gemini |
-| `AI_MODEL` | both, when their own secret is unset (kept for existing configurations) | Gemini |
-
-Only an exact preset id in `_shared_v2/openrouter.ts` selects a model; any other value of a
-set secret means Gemini. A model whose provider the consent text does not name is refused
-with `ai_provider_not_disclosed` before anything is sent, so the DeepSeek preset
-(`inference-net/fp8`) cannot be used until the consent covers its provider. Secrets are read
-when an instance starts, so a change can take a short while to apply everywhere.
+**Temporary, until WiNGR 1.1 is released and 1.0 is retired:** Get Replies requests from
+WiNGR 1.0 (no consent header, consent `2026-11-v1`, which names Google Vertex AI) are answered
+by `LEGACY_AI_CONFIGURATION`: Gemini 3.8 Flash on `google-vertex/global`, reasoning `low`,
+exactly as before. `aiConfigurationFor` is the only place that decides this. To remove it,
+delete `LEGACY_AI_CONFIGURATION`, `aiConfigurationFor` and `LEGACY_AI_CONSENT_VERSION` with
+their tests; 1.0 is then refused as described below.
 
 Deploy v2 with an explicit project ref and never with a bare `deploy`:
 
@@ -127,18 +129,24 @@ newer send theirs in the `x-wingr-ai-consent-version` header; WiNGR 1.0 sends no
 
 | App | Consent it can give | Get Replies (`ai-conversation-v2`) | Openers (`ai-opener`) |
 | --- | --- | --- | --- |
-| 1.0 | `2026-11-v1` (chat screenshots) | `2026-11-v1` or newer | refused (the app has no Openers) |
-| 1.1 | `2026-12-v1` (also photos and people) | `2026-12-v1` | `2026-12-v1` |
+| 1.0 | `2026-11-v1` (OpenRouter and Google Vertex AI) | `2026-11-v1`, answered by Gemini (temporary) | refused (the app has no Openers) |
+| 1.1 | `2026-12-v2` (OpenRouter and Mistral AI; photos and people) | `2026-12-v2`, DeepSeek on Mistral | `2026-12-v2` |
 
-A user who updates from 1.0 is asked again. Deploy `ai-consent`, `ai-conversation-v2` and
-`ai-opener` together and before the app that shows a new text. Remove `2026-11-v1` when
-WiNGR 1.0 is no longer in use, or at once if the recipients change.
+Each text names its own recipients and covers exactly one provider, and a stored consent
+counts only for the very text it was given to. A user who updates from 1.0 is asked again;
+a 1.1 consent never lets 1.0 send anything to Google and the other way around. `2026-12-v1`
+(an unreleased 1.1 candidate that named Google Vertex AI) is no longer accepted. Deploy
+`ai-consent`, `ai-conversation-v2` and `ai-opener` together and before the app that shows a
+new text.
+
+When 1.0 is retired, remove `2026-11-v1`: 1.0 is then refused (`consent_version_mismatch`
+when it asks for consent, `ai_consent_required` from Get Replies) and sends nothing.
 
 ## Contract
 
 The description below is the v1 contract. v2 returns the same fields without `messages`.
 
-Request: `{ screenshot: "data:image/png;base64,...", selectedTone: "playful" | "direct" | "casualSmallTalk", extraContext?: string, previousWingrSuggestions?: string[] }`. On an explicit refresh, the app sends at most the three latest suggestions already shown to the user. They are separate from screenshot context and let Gemini choose a different grounded reply; they are never conversation messages or user facts.
+Request: `{ screenshot: "data:image/png;base64,...", selectedTone: "playful" | "direct" | "casualSmallTalk", extraContext?: string, previousWingrSuggestions?: string[] }`. On an explicit refresh, the app sends at most the three latest suggestions already shown to the user. They are separate from screenshot context and let the model choose a different grounded reply; they are never conversation messages or user facts.
 
 Response: `{ messages: [{ speaker: "ME" | "THEM", text: string }], replyable: true, vibeCheck: { interestLevel, conversationEnergy, bestTone, risk, summary }, replies: [string] }`.
 The model can report `replyable: false` with no replies; the endpoint turns that into a terminal
@@ -168,9 +176,9 @@ Desktop first; run `supabase start` if the local database is not up, and
 Deterministic validation checks technical usability: response parsing and completion status,
 required fields, types, enums, counts, text lengths, nonempty replies and consistent replyability.
 The speaker field must be `ME` or `THEM` to satisfy the schema; the backend does not reassess
-which person said a message. Gemini owns attribution, conversation context, cropped/partial
+which person said a message. The model owns attribution, conversation context, cropped/partial
 screenshots, personal facts and names, grounding, reasonable inference and conversational sense.
-Technically valid results pass through unchanged. Gemini's `replyable: false` result remains a
+Technically valid results pass through unchanged. The model's `replyable: false` result remains a
 terminal unusable-screenshot error. There are no semantic heuristics or extra generation calls.
 
 Real-image evaluation must be run separately using consented screenshot fixtures. For each fixture,
@@ -178,7 +186,7 @@ record expected visible messages/owners, latest hook, language and chosen tone, 
 single live model result. Include cropped bottom bubbles, `haha`, long incoming/outgoing messages,
 Instagram/Tinder/Hinge, dark mode, unusual colors, composer/UI text, English, Danish, mixed language,
 ME-last conversations and no-conversation images. Check missing text is never invented and THEM
-facts never become ME facts. Unit tests validate contracts and transport, not Gemini's vision.
+facts never become ME facts. Unit tests validate contracts and transport, not the model's vision.
 No live screenshot evaluation or deployment is implied by passing mocked provider tests.
 
 ## Diagnosing failures
@@ -218,7 +226,7 @@ seven or 30 days old no longer counts. Existing attempt history is retained and
 interpreted with the currently verified subscription plan. An attempt is
 permanently recorded immediately before OpenRouter is called; successful replies
 and unusable model results both count. Rejections before provider dispatch do not.
-The endpoint returns HTTP 429 with `code: "usage_limit"` before calling Gemini
+The endpoint returns HTTP 429 with `code: "usage_limit"` before calling the model
 once the applicable cap is reached.
 
 `begin_ai_generation(is_onboarding, subscription_plan)` calls the plan-aware
@@ -283,11 +291,11 @@ function.
 On iOS, onboarding uses Apple DeviceCheck bit 0 as the durable, one-preview-per-
 iPhone marker. A client-created trial ID and a hash of the one-time DeviceCheck
 token coordinate a 60-second single-flight lease; no permanent Wingr device ID
-or token hash is retained. Gemini/provider failures, invalid output, cancellation,
+or token hash is retained. Model/provider failures, invalid output, cancellation,
 and DeviceCheck lookup failures remove that lease without setting the bit or
 creating an account claim. Once a schema-valid result exists, only its AES-GCM
 encrypted derived output is retained for 15 minutes—never the screenshot—and the
-server retries DeviceCheck finalization without calling Gemini again. After Apple
+server retries DeviceCheck finalization without calling the model again. After Apple
 accepts bit 0, the same authenticated user and trial ID can replay that exact
 result for the remaining window without creating another allowance. A minute-level
 database cleanup job deletes expired result and transient metadata. A set device

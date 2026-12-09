@@ -7,7 +7,7 @@ import {
   type UnusableScreenshotReason,
 } from "./conversation.ts";
 import {
-  CONSENT_COVERED_PROVIDERS,
+  providersCoveredByConsent,
   type ConsentVerifier,
   requiredConsentVersion,
 } from "../_shared/ai-consent.ts";
@@ -23,10 +23,8 @@ import {
   settleGeneration,
 } from "./ai-request.ts";
 import {
-  analyzeWithGemini,
-  DEFAULT_MODEL,
-  DEFAULT_REASONING_EFFORT,
-  providerForModel,
+  aiConfigurationFor,
+  analyzeConversationScreenshot,
   type ProviderLatencyMeasurement,
 } from "./openrouter.ts";
 import type {
@@ -57,14 +55,18 @@ type OnboardingTrialManager = {
   ): Promise<OnboardingTrial>;
 };
 
-type GeminiOptions = NonNullable<Parameters<typeof analyzeWithGemini>[2]>;
+type ProviderOptions = NonNullable<
+  Parameters<typeof analyzeConversationScreenshot>[2]
+>;
+// The configuration is never an option: it follows the consent the request
+// needs (see aiConfigurationFor).
 export type ConversationHandlerOptions = Omit<
-  GeminiOptions,
-  "onProviderDispatch" | "onProviderLatency" | "signal"
+  ProviderOptions,
+  "configuration" | "onProviderDispatch" | "onProviderLatency" | "signal"
 > & {
   consentVerifier?: ConsentVerifier;
-  // Providers the consent text names. Only tests set this (to exercise another
-  // preset); production always uses the list in _shared/ai-consent.ts.
+  // Providers the consent text names. Only tests set this (to exercise the
+  // refusal); production always uses the list in _shared/ai-consent.ts.
   consentCoveredProviders?: readonly string[];
   entitlementVerifier?: RevenueCatEntitlementVerifier;
   getVerifiedUserId?: (accessToken: string) => Promise<string | null>;
@@ -191,7 +193,7 @@ type StageTimings = {
   entitlementWaitMs: number | null;
   model: string;
   providerMs: number | null;
-  reasoningEffort: "low" | "medium";
+  reasoningEffort: string;
 };
 
 function recordStageLatency({
@@ -231,7 +233,7 @@ async function handleDeviceCheckOnboardingRequest({
   authenticatedUserId: string;
   input: ReturnType<typeof parseConversationRequest>;
   manager: OnboardingTrialManager;
-  options: GeminiOptions;
+  options: ProviderOptions;
   request: Request;
   trace: RequestTrace;
 }) {
@@ -251,7 +253,7 @@ async function handleDeviceCheckOnboardingRequest({
 
   try {
     trace.stage = "provider";
-    const result = await analyzeWithGemini(input, apiKey, {
+    const result = await analyzeConversationScreenshot(input, apiKey, {
       ...options,
       onProviderLatency: (measurement) =>
         recordProviderLatency("onboarding", measurement),
@@ -281,15 +283,20 @@ async function handleRequest(
   if (corsResponse) return corsResponse;
   if (request.method !== "POST") return error("Method not allowed.", 405);
 
+  // WiNGR 1.0 (no header, legacy consent) is answered by Gemini until it is
+  // retired; every other request by the current configuration.
+  const requiredVersion = requiredConsentVersion(request);
+  const configuration = aiConfigurationFor(requiredVersion);
   const {
-    consentCoveredProviders = CONSENT_COVERED_PROVIDERS,
+    consentCoveredProviders = providersCoveredByConsent(requiredVersion),
     consentVerifier,
     entitlementVerifier,
     getVerifiedUserId,
     onboardingTrialManager,
     usageLimiter,
-    ...geminiOptions
+    ...otherOptions
   } = options;
+  const providerOptions = { ...otherOptions, configuration };
 
   const authentication = await authenticate(request, getVerifiedUserId);
   if ("response" in authentication) return authentication.response;
@@ -304,9 +311,8 @@ async function handleRequest(
   const consentFailure = await checkConsent(request, {
     consentCoveredProviders,
     consentVerifier,
-    provider: providerForModel(geminiOptions.model ?? DEFAULT_MODEL),
-    // WiNGR 1.0 uses this endpoint too, with the consent it can show.
-    requiredVersion: requiredConsentVersion(request),
+    provider: configuration.provider,
+    requiredVersion,
   });
   if (consentFailure) return consentFailure;
   trace.stage = "body";
@@ -335,7 +341,7 @@ async function handleRequest(
         authenticatedUserId,
         input,
         manager: onboardingTrialManager,
-        options: geminiOptions,
+        options: providerOptions,
         request,
         trace,
       });
@@ -367,16 +373,15 @@ async function handleRequest(
       bodyMs,
       claimMs: null,
       entitlementWaitMs,
-      model: geminiOptions.model ?? DEFAULT_MODEL,
+      model: configuration.model,
       providerMs: null,
-      reasoningEffort:
-        geminiOptions.reasoningEffort ?? DEFAULT_REASONING_EFFORT,
+      reasoningEffort: configuration.reasoningEffort,
     };
     let succeeded = false;
     trace.stage = "provider";
     try {
-      const result = await analyzeWithGemini(input, apiKey, {
-        ...geminiOptions,
+      const result = await analyzeConversationScreenshot(input, apiKey, {
+        ...providerOptions,
         signal: request.signal,
         onProviderLatency: (measurement) => {
           timings.providerMs = measurement.durationMs;

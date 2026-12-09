@@ -121,7 +121,7 @@ export function isUnusableScreenshotReason(
   );
 }
 
-// The diagnostic is tolerant only after Gemini has already returned an
+// The diagnostic is tolerant only after the model has already returned an
 // otherwise valid replyable=false result. Successful results remain strict.
 export function parseProviderConversationResult(
   value: unknown,
@@ -168,7 +168,8 @@ export function toPublicConversationResult(
   };
 }
 
-// Keep the provider schema within Gemini's supported JSON Schema subset.
+// Keep the provider schema within the JSON Schema subset that strict structured
+// outputs support.
 // Length, item-count and nonempty limits remain enforced by parseConversationResult.
 const shortText = { type: "string" };
 export const conversationSchema = {

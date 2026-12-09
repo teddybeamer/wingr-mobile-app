@@ -211,14 +211,50 @@ export function parseProviderOpenerResult(
   };
 }
 
+// STAGING TEST (DeepSeek): one schema branch per outcome, so a usable answer
+// must carry exactly one opener (DeepSeek's constrained output otherwise often
+// returns an empty list). "starters" needs an angle, "another" has none. The
+// parsers above are unchanged and accept both shapes.
+export function openerSchemaFor(kind: OpenerRequestKind) {
+  const { angle, openers } = openerSchema.properties;
+  const required = ["usable", "failureReason", "angle", "openers"];
+  return {
+    anyOf: [
+      {
+        type: "object",
+        additionalProperties: false,
+        required,
+        properties: {
+          usable: { type: "boolean", enum: [true] },
+          failureReason: { type: "null" },
+          angle: kind === "starters" ? { ...angle, type: "object" } : { type: "null" },
+          openers: { ...openers, minItems: 1, maxItems: 1 },
+        },
+      },
+      {
+        type: "object",
+        additionalProperties: false,
+        required,
+        properties: {
+          usable: { type: "boolean", enum: [false] },
+          failureReason: { type: "string", enum: [...PROFILE_FAILURE_REASONS] },
+          angle: { type: "null" },
+          openers: { type: "array", maxItems: 0, items: openers.items },
+        },
+      },
+    ],
+  };
+}
+
 export function toPublicOpenerResult(
   result: ProviderOpenerResult,
 ): OpenerResult {
   return { angle: result.angle, openers: result.openers };
 }
 
-// Kept within Gemini's supported JSON Schema subset; counts, lengths and the
-// one-opener-per-tone rule are enforced by the parsers above.
+// Kept within the JSON Schema subset that strict structured outputs support;
+// counts, lengths and the one-opener-per-tone rule are enforced by the parsers
+// above.
 const shortText = { type: "string" };
 export const openerSchema = {
   type: "object",

@@ -2,10 +2,6 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { handleOpenerRequest } from "../_shared_v2/analyze-opener.ts";
 import { createSupabaseConsentVerifier } from "../_shared/ai-consent.ts";
 import { createRevenueCatEntitlementVerifier } from "../_shared/revenuecat-entitlement.ts";
-import {
-  parseFeatureModel,
-  parseReasoningEffort,
-} from "../_shared_v2/openrouter.ts";
 import { createSupabaseUsageLimiter } from "../_shared_v2/usage-limit.ts";
 
 // Start Conversation. Uses the same secrets as ai-conversation-v2, and the same
@@ -46,14 +42,6 @@ Deno.serve((request) =>
       if (error || typeof data?.claims?.sub !== "string") return null;
       return data.claims.sub;
     },
-    // Gemini unless AI_MODEL_OPENERS (or else the shared AI_MODEL) names another
-    // preset. The consent check still refuses a provider the consent text does
-    // not name.
-    model: parseFeatureModel(
-      Deno.env.get("AI_MODEL_OPENERS"),
-      Deno.env.get("AI_MODEL"),
-    ),
-    reasoningEffort: parseReasoningEffort(Deno.env.get("AI_REASONING_EFFORT")),
     usageLimiter,
   }),
 );

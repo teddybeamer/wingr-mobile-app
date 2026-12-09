@@ -2,10 +2,6 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { handleConversationRequest } from "../_shared_v2/analyze-conversation.ts";
 import { createSupabaseConsentVerifier } from "../_shared/ai-consent.ts";
 import { createRevenueCatEntitlementVerifier } from "../_shared/revenuecat-entitlement.ts";
-import {
-  parseFeatureModel,
-  parseReasoningEffort,
-} from "../_shared_v2/openrouter.ts";
 import { createSupabaseUsageLimiter } from "../_shared_v2/usage-limit.ts";
 import {
   createDeviceCheckOnboardingTrialManager,
@@ -89,15 +85,6 @@ Deno.serve((request) =>
       return data.claims.sub;
     },
     onboardingTrialManager,
-    // Gemini unless AI_MODEL_REPLIES (or else the shared AI_MODEL) names another
-    // preset. The consent check still refuses a provider the consent text does
-    // not name.
-    model: parseFeatureModel(
-      Deno.env.get("AI_MODEL_REPLIES"),
-      Deno.env.get("AI_MODEL"),
-    ),
-    // Defaults to low; only the exact value "medium" changes it.
-    reasoningEffort: parseReasoningEffort(Deno.env.get("AI_REASONING_EFFORT")),
     usageLimiter,
   }),
 );

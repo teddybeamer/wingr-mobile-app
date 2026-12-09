@@ -6,71 +6,87 @@
 //
 // Bump AI_CONSENT_VERSION whenever the recipients or the wording change in a way
 // that needs a fresh decision: apps that show the new text then ask all users
-// again. If an app with the previous text is still in use, keep its version in
-// AI_CONSENT_VERSIONS.
-export const AI_CONSENT_VERSION = "2026-12-v1";
+// again.
+//
+// Each consent text names its recipients and covers exactly one provider. A
+// stored consent counts only for the very text it was given to, so a consent can
+// never send data to a provider its text does not name.
+export const AI_CONSENT_VERSION = "2026-12-v2";
 
-// What WiNGR 1.0 shows: chat screenshots, for Get Replies. That app cannot show a
-// newer text, so this consent keeps working for it, and for nothing else.
+// TEMPORARY, until WiNGR 1.1 is released and 1.0 is retired: the text WiNGR 1.0
+// shows (OpenRouter and Google Vertex AI, chat screenshots, Get Replies only).
+// Its requests are answered by Gemini (see LEGACY_AI_CONFIGURATION in
+// _shared_v2/openrouter.ts). Remove both together with Gemini.
 export const LEGACY_AI_CONSENT_VERSION = "2026-11-v1";
 
-// Every text an app in use can show, oldest first. A newer consent covers what an
-// older one does, never the other way around. All of them must name exactly
-// AI_CONSENT_RECIPIENTS: if the recipients change, remove the older versions.
-const AI_CONSENT_VERSIONS: readonly string[] = [
-  LEGACY_AI_CONSENT_VERSION,
-  AI_CONSENT_VERSION,
-];
+const CONSENT_TEXTS: Readonly<
+  Record<string, { provider: string; recipients: readonly string[] }>
+> = {
+  [AI_CONSENT_VERSION]: {
+    provider: "mistral/fp8",
+    recipients: ["OpenRouter", "Mistral AI"],
+  },
+  [LEGACY_AI_CONSENT_VERSION]: {
+    provider: "google-vertex/global",
+    recipients: ["OpenRouter", "Google Vertex AI"],
+  },
+};
 
 // The app states which text it shows on every request. WiNGR 1.0 does not send
 // this header.
 export const AI_CONSENT_VERSION_HEADER = "x-wingr-ai-consent-version";
 
 export function isKnownConsentVersion(version: unknown): version is string {
-  return typeof version === "string" && AI_CONSENT_VERSIONS.includes(version);
+  return typeof version === "string" && Object.hasOwn(CONSENT_TEXTS, version);
 }
 
-// The oldest consent that may be used for a request. Without the header it is
-// WiNGR 1.0; a value this server does not know gets the strictest answer.
+// The consent a request needs: the text the app shows. Without the header it is
+// WiNGR 1.0; a value this server does not know needs the current text.
 export function requiredConsentVersion(request: Request) {
   const shown = request.headers.get(AI_CONSENT_VERSION_HEADER);
   if (shown === null) return LEGACY_AI_CONSENT_VERSION;
   return isKnownConsentVersion(shown) ? shown : AI_CONSENT_VERSION;
 }
 
-// The recipients named in the consent text, in the words shown to the user.
-export const AI_CONSENT_RECIPIENTS = [
-  "OpenRouter",
-  "Google Vertex AI",
-] as const;
+// The recipients named in the current consent text, in the words shown to the
+// user.
+export const AI_CONSENT_RECIPIENTS = ["OpenRouter", "Mistral AI"] as const;
 export const AI_CONSENT_RECIPIENTS_TEXT = AI_CONSENT_RECIPIENTS.join(" and ");
-// The canonical form that is validated and stored.
-export const AI_CONSENT_RECIPIENTS_KEY = AI_CONSENT_RECIPIENTS.join(", ");
 
-// OpenRouter provider ids (the `provider.only` pin of the model presets) that
-// the recipients above disclose. A request that would go to any other provider
-// is refused before anything is sent, so a change of model or routing can never
-// send data to an undisclosed provider. Add a provider here only together with
-// updating AI_CONSENT_RECIPIENTS and bumping AI_CONSENT_VERSION.
-export const CONSENT_COVERED_PROVIDERS: readonly string[] = [
-  "google-vertex/global",
-];
+// The canonical form of a text's recipients that is validated and stored.
+export function consentRecipientsKey(version: string = AI_CONSENT_VERSION) {
+  return isKnownConsentVersion(version)
+    ? CONSENT_TEXTS[version].recipients.join(", ")
+    : null;
+}
+export const AI_CONSENT_RECIPIENTS_KEY = consentRecipientsKey()!;
 
-export function isProviderCoveredByConsent(provider: string) {
-  return CONSENT_COVERED_PROVIDERS.includes(provider);
+// The OpenRouter providers (the `provider.only` pin) a consent text discloses.
+// A request that would go to any other provider is refused before anything is
+// sent, so a change of model or routing can never send data to an undisclosed
+// provider.
+export function providersCoveredByConsent(
+  version: string = AI_CONSENT_VERSION,
+): readonly string[] {
+  return isKnownConsentVersion(version) ? [CONSENT_TEXTS[version].provider] : [];
 }
 
-// Whether a stored consent is for the required text or a newer one.
+export function isProviderCoveredByConsent(
+  provider: string,
+  version: string = AI_CONSENT_VERSION,
+) {
+  return providersCoveredByConsent(version).includes(provider);
+}
+
+// Whether a stored consent was given to exactly the required text.
 export function consentCovers(
   { recipients, version }: { recipients: unknown; version: unknown },
   requiredVersion: string = AI_CONSENT_VERSION,
 ) {
   return (
-    isKnownConsentVersion(version) &&
     isKnownConsentVersion(requiredVersion) &&
-    AI_CONSENT_VERSIONS.indexOf(version) >=
-      AI_CONSENT_VERSIONS.indexOf(requiredVersion) &&
-    recipients === AI_CONSENT_RECIPIENTS_KEY
+    version === requiredVersion &&
+    recipients === consentRecipientsKey(requiredVersion)
   );
 }
 
@@ -189,7 +205,7 @@ export function createSupabaseConsentStore({
   return {
     grant: (userId, version) =>
       rpc("record_ai_consent", {
-        requested_recipients: AI_CONSENT_RECIPIENTS_KEY,
+        requested_recipients: consentRecipientsKey(version),
         requested_version: version,
         target_user_id: userId,
       }),

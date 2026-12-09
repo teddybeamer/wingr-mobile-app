@@ -189,7 +189,7 @@ test("provider failure reasons are strict for success and diagnostic-only for re
     invalid(() => parseProviderConversationResult(value));
 });
 
-test("Gemini wire schema includes the diagnostic and keeps string limits in runtime validation", async () => {
+test("the wire schema includes the diagnostic and keeps string limits in runtime validation", async () => {
   const { conversationSchema } = await import("./conversation.ts");
   assert.deepEqual(conversationSchema.properties.vibeCheck.type, [
     "object",

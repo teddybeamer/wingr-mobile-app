@@ -1,5 +1,5 @@
 import {
-  AI_CONSENT_RECIPIENTS_KEY,
+  consentRecipientsKey,
   ConsentVerificationError,
   isKnownConsentVersion,
   requiredConsentVersion,
@@ -101,7 +101,7 @@ export async function handleAiConsentRequest(
         : null;
       if (
         !isKnownConsentVersion(version) ||
-        shownRecipients !== AI_CONSENT_RECIPIENTS_KEY
+        shownRecipients !== consentRecipientsKey(version)
       )
         return failure("consent_version_mismatch");
       await store.grant(authenticatedUserId, version);

@@ -4,6 +4,7 @@ import { ConversationError } from "./conversation.ts";
 import {
   MAX_PREVIOUS_OPENERS,
   openerSchema,
+  openerSchemaFor,
   parseOpenerRequest,
   parseOpenerResult,
   parseProviderOpenerResult,
@@ -201,7 +202,7 @@ test("the provider request pins the same route and sends the profile prompt, sch
   };
   const body = buildStructuredRequest(openerCall(request));
   assert.deepEqual(body.provider, {
-    only: ["google-vertex/global"],
+    only: ["mistral/fp8"],
     zdr: true,
     data_collection: "deny",
     allow_fallbacks: false,
@@ -216,7 +217,7 @@ test("the provider request pins the same route and sends the profile prompt, sch
     { type: "image_url", image_url: { url: profileScreenshot } },
   ]);
   assert.equal(body.response_format.json_schema.name, "wingr_profile_openers");
-  assert.equal(body.response_format.json_schema.schema, openerSchema);
+  assert.deepEqual(body.response_format.json_schema.schema, openerSchemaFor("starters"));
 });
 
 test("every prompt carries the tone; only another-opener prompts carry earlier openers", () => {

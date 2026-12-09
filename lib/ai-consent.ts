@@ -18,8 +18,8 @@ export { AI_CONSENT_RECIPIENTS, AI_CONSENT_VERSION };
 export const AI_CONSENT_TITLE = "Your chats. Your choice.";
 export const AI_CONSENT_PARAGRAPHS = [
   "WiNGR uses AI to read the vibe and help you find the right words.",
-  "The screenshots and photos you choose, including any messages and people in them, are shared with OpenRouter and Google Vertex AI to generate your results.",
-  "These providers may keep content for safety and abuse prevention, even after processing. According to their policies, it isn’t used to train AI models.",
+  "The screenshots and photos you choose, including any messages and people in them, are shared with OpenRouter and Mistral AI to generate your results.",
+  "Both are used with zero data retention: according to their policies, your content isn’t kept after processing or used to train AI models.",
   "Tap I Accept to allow this. You can withdraw your consent at any time in More.",
 ] as const;
 export const PRIVACY_POLICY_URL = "https://trywingr.com/privacy";

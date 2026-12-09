@@ -4,7 +4,7 @@
 // a bounded body, the Pro entitlement, the shared quota lease and its
 // settlement. There is no free onboarding path.
 import {
-  CONSENT_COVERED_PROVIDERS,
+  providersCoveredByConsent,
   type ConsentVerifier,
 } from "../_shared/ai-consent.ts";
 import { handleCors } from "../_shared/cors.ts";
@@ -23,7 +23,7 @@ import { ConversationError } from "./conversation.ts";
 import {
   isUnusableProfileReason,
   OPENER_OUTPUT_CONTRACT,
-  openerSchema,
+  openerSchemaFor,
   parseOpenerRequest,
   parseProviderOpenerResult,
   toPublicOpenerResult,
@@ -34,8 +34,7 @@ import {
 } from "./opener.ts";
 import { buildOpenerPrompt, OPENER_SYSTEM_PROMPT } from "./opener-prompting.ts";
 import {
-  DEFAULT_MODEL,
-  providerForModel,
+  PROVIDER,
   requestStructuredResult,
   type StructuredCall,
   type StructuredCallOptions,
@@ -46,9 +45,10 @@ import type {
   UsageLimiter,
 } from "./usage-limit.ts";
 
+// The configuration is never an option: Openers always use the current one.
 export type OpenerHandlerOptions = Omit<
   StructuredCallOptions,
-  "onProviderDispatch" | "onProviderLatency" | "signal"
+  "configuration" | "onProviderDispatch" | "onProviderLatency" | "signal"
 > & {
   consentVerifier?: ConsentVerifier;
   // Providers the consent text names. Only tests set this.
@@ -65,7 +65,7 @@ export function openerCall(
     contract: OPENER_OUTPUT_CONTRACT,
     image: request.screenshot,
     parse: (value) => parseProviderOpenerResult(value, request),
-    schema: openerSchema,
+    schema: openerSchemaFor(request.kind),
     schemaName: "wingr_profile_openers",
     systemPrompt: OPENER_SYSTEM_PROMPT,
     userText: buildOpenerPrompt(request),
@@ -171,7 +171,7 @@ async function handleRequest(
   if (request.method !== "POST") return error("Method not allowed.", 405);
 
   const {
-    consentCoveredProviders = CONSENT_COVERED_PROVIDERS,
+    consentCoveredProviders = providersCoveredByConsent(),
     consentVerifier,
     entitlementVerifier,
     getVerifiedUserId,
@@ -189,7 +189,7 @@ async function handleRequest(
   const consentFailure = await checkConsent(request, {
     consentCoveredProviders,
     consentVerifier,
-    provider: providerForModel(providerOptions.model ?? DEFAULT_MODEL),
+    provider: PROVIDER,
   });
   if (consentFailure) return consentFailure;
 

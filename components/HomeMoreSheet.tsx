@@ -68,7 +68,7 @@ export function HomeMoreSheet({
     }
     Alert.alert(
       "Withdraw AI consent?",
-      "WiNGR will stop sharing your screenshots with OpenRouter and Google Vertex AI. AI features stay off until you allow it again.",
+      "WiNGR will stop sharing your screenshots with OpenRouter and Mistral AI. AI features stay off until you allow it again.",
       [
         { text: "Cancel", style: "cancel" },
         {

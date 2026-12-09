@@ -97,7 +97,7 @@ test("the language rule leaves the personal vibe tone and sender rules in place"
   assert.match(SYSTEM_PROMPT, /The reply itself stays in ME's own voice/);
 });
 
-test("the provider diagnostic extends only the Gemini contract", () => {
+test("the provider diagnostic extends only the v2 contract", () => {
   const vibe = conversationSchema.properties.vibeCheck as {
     properties: Record<string, unknown>;
     required: string[];

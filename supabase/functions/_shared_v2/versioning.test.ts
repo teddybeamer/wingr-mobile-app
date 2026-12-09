@@ -5,10 +5,7 @@ import { fileURLToPath } from "node:url";
 import * as v1 from "../_shared/conversation.ts";
 import { result as v1Result } from "../_shared/test-fixtures.ts";
 import * as v2 from "./conversation.ts";
-import {
-  DEFAULT_REASONING_EFFORT,
-  parseReasoningEffort,
-} from "./openrouter.ts";
+import { REASONING_EFFORT } from "./openrouter.ts";
 import { result as v2Result } from "./test-fixtures.ts";
 
 const read = (relative: string) =>
@@ -50,7 +47,10 @@ test("v2 shares the one ConversationError class with the unchanged shared securi
 test("the v2 endpoint wires only v2 handler code and the unchanged shared security modules", () => {
   const index = read("../ai-conversation-v2/index.ts");
   assert.match(index, /from "\.\.\/_shared_v2\/analyze-conversation\.ts"/);
-  assert.match(index, /from "\.\.\/_shared_v2\/openrouter\.ts"/);
+  assert.match(
+    read("../_shared_v2/analyze-conversation.ts"),
+    /from "\.\/openrouter\.ts"/,
+  );
   // v2 settles usage (charge on settlement); the original limiter, which charges at
   // claim time, stays with the frozen v1 endpoint.
   assert.match(index, /from "\.\.\/_shared_v2\/usage-limit\.ts"/);
@@ -102,13 +102,7 @@ test("the v2 endpoint wires only v2 handler code and the unchanged shared securi
     [...source.matchAll(/Deno\.env\.get\("([A-Z_]+)"\)/g)]
       .map((m) => m[1])
       .sort();
-  assert.deepEqual(
-    envNames(index).filter(
-      (name) =>
-        !["AI_REASONING_EFFORT", "AI_MODEL", "AI_MODEL_REPLIES"].includes(name),
-    ),
-    envNames(v1Index),
-  );
+  assert.deepEqual(envNames(index), envNames(v1Index));
 });
 
 test("the v1 endpoint still serves the original contract from the original shared modules", () => {
@@ -125,14 +119,8 @@ test("the v1 endpoint still serves the original contract from the original share
   );
 });
 
-test("v2 defaults to low reasoning; only the exact value medium switches it back", () => {
-  assert.equal(DEFAULT_REASONING_EFFORT, "low");
-  assert.equal(parseReasoningEffort(undefined), "low");
-  assert.equal(parseReasoningEffort(null), "low");
-  assert.equal(parseReasoningEffort(""), "low");
-  assert.equal(parseReasoningEffort("high"), "low");
-  assert.equal(parseReasoningEffort("MEDIUM"), "low");
-  assert.equal(parseReasoningEffort(" medium "), "medium");
+test("v2 always sends reasoning none", () => {
+  assert.equal(REASONING_EFFORT, "none");
 });
 
 test("v2 function config requires a verified JWT like v1", () => {
@@ -144,17 +132,12 @@ test("v2 function config requires a verified JWT like v1", () => {
   assert.match(config, /\[functions\.ai-conversation\]\s*\nverify_jwt = true/);
 });
 
-test("v2 selects its model only from AI_MODEL_REPLIES or else AI_MODEL, Openers from AI_MODEL_OPENERS or else AI_MODEL; v1 never reads them", () => {
-  const index = read("../ai-conversation-v2/index.ts");
-  assert.match(
-    index,
-    /model: parseFeatureModel\(\s*Deno\.env\.get\("AI_MODEL_REPLIES"\),\s*Deno\.env\.get\("AI_MODEL"\),\s*\)/,
-  );
-  assert.match(
-    read("../ai-opener/index.ts"),
-    /model: parseFeatureModel\(\s*Deno\.env\.get\("AI_MODEL_OPENERS"\),\s*Deno\.env\.get\("AI_MODEL"\),\s*\)/,
-  );
-  assert.doesNotMatch(read("../ai-conversation/index.ts"), /AI_MODEL/);
+test("no endpoint reads a model or reasoning secret, and v1 keeps its own Gemini configuration", () => {
+  for (const endpoint of ["ai-conversation-v2", "ai-opener", "ai-conversation"])
+    assert.doesNotMatch(
+      read(`../${endpoint}/index.ts`),
+      /AI_MODEL|AI_REASONING_EFFORT/,
+    );
   assert.match(
     read("../_shared/openrouter.ts"),
     /export const GEMINI_MODEL = "google\/gemini-3\.8-flash"/,

@@ -10,6 +10,7 @@ import {
   createSupabaseConsentStore,
   createSupabaseConsentVerifier,
   consentCovers,
+  consentRecipientsKey,
   isProviderCoveredByConsent,
   LEGACY_AI_CONSENT_VERSION,
   requiredConsentVersion,
@@ -26,13 +27,22 @@ const current = {
   version: AI_CONSENT_VERSION,
 };
 
-test("the consent text names OpenRouter and Google Vertex AI and only those are covered", () => {
-  assert.deepEqual(
-    [...AI_CONSENT_RECIPIENTS],
-    ["OpenRouter", "Google Vertex AI"],
+test("the consent text names OpenRouter and Mistral AI and only Mistral's endpoint is covered", () => {
+  assert.equal(AI_CONSENT_VERSION, "2026-12-v2");
+  assert.deepEqual([...AI_CONSENT_RECIPIENTS], ["OpenRouter", "Mistral AI"]);
+  assert.equal(AI_CONSENT_RECIPIENTS_TEXT, "OpenRouter and Mistral AI");
+  assert.equal(isProviderCoveredByConsent("mistral/fp8"), true);
+  assert.equal(isProviderCoveredByConsent("google-vertex/global"), false);
+  // TEMPORARY: WiNGR 1.0's text covers Google Vertex only.
+  assert.equal(LEGACY_AI_CONSENT_VERSION, "2026-11-v1");
+  assert.equal(
+    isProviderCoveredByConsent("google-vertex/global", LEGACY_AI_CONSENT_VERSION),
+    true,
   );
-  assert.equal(AI_CONSENT_RECIPIENTS_TEXT, "OpenRouter and Google Vertex AI");
-  assert.equal(isProviderCoveredByConsent("google-vertex/global"), true);
+  assert.equal(
+    isProviderCoveredByConsent("mistral/fp8", LEGACY_AI_CONSENT_VERSION),
+    false,
+  );
   assert.equal(isProviderCoveredByConsent("inference-net/fp8"), false);
   assert.equal(isProviderCoveredByConsent("anything-else"), false);
 });
@@ -40,8 +50,11 @@ test("the consent text names OpenRouter and Google Vertex AI and only those are 
 test("by default a consent only counts for the current version and recipients", () => {
   assert.equal(consentCovers(current), true);
   assert.equal(consentCovers({ ...current, version: "older" }), false);
+  // The texts of WiNGR 1.0 and the first 1.1 candidate named Google Vertex AI.
+  for (const version of ["2026-11-v1", "2026-12-v1"])
+    assert.equal(consentCovers({ ...current, version }), false);
   assert.equal(
-    consentCovers({ ...current, version: LEGACY_AI_CONSENT_VERSION }),
+    consentCovers({ ...current, recipients: "OpenRouter, Google Vertex AI" }),
     false,
   );
   assert.equal(
@@ -288,41 +301,48 @@ test("requests without a valid identity, a known action or a working database ar
   );
 });
 
-test("a newer consent covers an older text, never the other way around", () => {
-  const legacy = { ...current, version: LEGACY_AI_CONSENT_VERSION };
+test("a consent counts only for exactly the text it was given to", () => {
+  const legacy = {
+    recipients: "OpenRouter, Google Vertex AI",
+    version: LEGACY_AI_CONSENT_VERSION,
+  };
+  assert.equal(consentCovers(current, AI_CONSENT_VERSION), true);
   assert.equal(consentCovers(legacy, LEGACY_AI_CONSENT_VERSION), true);
-  assert.equal(consentCovers(current, LEGACY_AI_CONSENT_VERSION), true);
+  // Different recipients: neither covers the other.
   assert.equal(consentCovers(legacy, AI_CONSENT_VERSION), false);
-  // A version nobody has published never counts, stored or required.
-  assert.equal(consentCovers(current, "unknown"), false);
+  assert.equal(consentCovers(current, LEGACY_AI_CONSENT_VERSION), false);
+  // A version this server does not publish never counts, stored or required.
+  for (const version of ["unknown", "2026-12-v1"]) {
+    assert.equal(consentCovers(current, version), false);
+    assert.equal(consentCovers({ ...current, version }, version), false);
+  }
+  // The right version with other recipients never counts.
   assert.equal(
-    consentCovers({ ...current, version: "unknown" }, LEGACY_AI_CONSENT_VERSION),
+    consentCovers({ recipients: "Somebody Else", version: AI_CONSENT_VERSION }),
     false,
   );
-  // Other recipients never count, whatever the version.
   assert.equal(
     consentCovers(
-      { recipients: "Somebody Else", version: LEGACY_AI_CONSENT_VERSION },
+      { recipients: AI_CONSENT_RECIPIENTS_KEY, version: LEGACY_AI_CONSENT_VERSION },
       LEGACY_AI_CONSENT_VERSION,
     ),
     false,
   );
 });
 
-test("the required consent follows the text the app shows; an unknown one gets the strictest", () => {
+test("the required consent is the text the app shows: none means WiNGR 1.0, unknown means current", () => {
   const request = (version?: string) =>
     new Request("https://example.test", {
       headers:
         version === undefined ? {} : { [AI_CONSENT_VERSION_HEADER]: version },
     });
-  // WiNGR 1.0 sends no header.
   assert.equal(requiredConsentVersion(request()), LEGACY_AI_CONSENT_VERSION);
   assert.equal(
-    requiredConsentVersion(request(AI_CONSENT_VERSION)),
-    AI_CONSENT_VERSION,
+    requiredConsentVersion(request(LEGACY_AI_CONSENT_VERSION)),
+    LEGACY_AI_CONSENT_VERSION,
   );
-  assert.equal(requiredConsentVersion(request("unknown")), AI_CONSENT_VERSION);
-  assert.equal(requiredConsentVersion(request("")), AI_CONSENT_VERSION);
+  for (const version of [AI_CONSENT_VERSION, "2026-12-v1", "unknown", ""])
+    assert.equal(requiredConsentVersion(request(version)), AI_CONSENT_VERSION);
 });
 
 // One user's row, read and written through the real verifier and handler.
@@ -333,7 +353,11 @@ function consentBackend() {
     getVerifiedUserId: async () => USER_ID,
     store: {
       grant: async (_userId: string, version: string) => {
-        row = { granted: true, recipients: AI_CONSENT_RECIPIENTS_KEY, version };
+        row = {
+          granted: true,
+          recipients: consentRecipientsKey(version)!,
+          version,
+        };
       },
       withdraw: async () => {
         if (row) row.granted = false;
@@ -354,45 +378,68 @@ function consentBackend() {
       )
     ).json();
   // Exactly what each app sends.
-  const recipients = ["OpenRouter", "Google Vertex AI"];
-  const header = { "x-wingr-ai-consent-version": "2026-12-v1" };
+  const app = (recipients: string[], version: string, header = true) => {
+    const headers = header
+      ? { "x-wingr-ai-consent-version": version }
+      : undefined;
+    return {
+      accept: () => send({ action: "accept", recipients, version }, headers),
+      status: () => send({ action: "status" }, headers),
+      withdraw: () => send({ action: "withdraw" }, headers),
+    };
+  };
   return {
-    app10: {
-      accept: () =>
-        send({ action: "accept", recipients, version: "2026-11-v1" }),
-      status: () => send({ action: "status" }),
-      withdraw: () => send({ action: "withdraw" }),
+    // WiNGR 1.0 names Google Vertex AI and sends no header.
+    app10: app(["OpenRouter", "Google Vertex AI"], "2026-11-v1", false),
+    current: app(["OpenRouter", "Mistral AI"], "2026-12-v2"),
+    // A consent given to an earlier text.
+    storeEarlier: (version: string, recipients: string) => {
+      row = { granted: true, recipients, version };
     },
-    app11: {
-      accept: () =>
-        send({ action: "accept", recipients, version: "2026-12-v1" }, header),
-      status: () => send({ action: "status" }, header),
-      withdraw: () => send({ action: "withdraw" }, header),
-    },
+    send,
+    storedRow: () => row,
     storedVersion: () => row?.version,
   };
 }
 
-test("WiNGR 1.0 can still give, read and withdraw its consent", async () => {
-  const { app10, storedVersion } = consentBackend();
+test("WiNGR 1.0 can still give, read and withdraw its consent, which names Google Vertex AI", async () => {
+  const { app10, current, storedRow } = consentBackend();
   assert.deepEqual(await app10.status(), { granted: false });
   assert.deepEqual(await app10.accept(), { granted: true });
-  assert.equal(storedVersion(), "2026-11-v1");
+  assert.deepEqual(storedRow(), {
+    granted: true,
+    recipients: "OpenRouter, Google Vertex AI",
+    version: "2026-11-v1",
+  });
   assert.deepEqual(await app10.status(), { granted: true });
+  // It never counts for WiNGR 1.1, whose text names Mistral AI.
+  assert.deepEqual(await current.status(), { granted: false });
   await app10.withdraw();
   assert.deepEqual(await app10.status(), { granted: false });
 });
 
-test("after updating from 1.0 to 1.1 the user is asked again, and the new answer is stored", async () => {
-  const { app10, app11, storedVersion } = consentBackend();
-  await app10.accept();
-  assert.deepEqual(await app11.status(), { granted: false });
-  await app11.accept();
-  assert.equal(storedVersion(), "2026-12-v1");
-  assert.deepEqual(await app11.status(), { granted: true });
-  assert.deepEqual(await app10.status(), { granted: true });
-  // Withdrawing ends it for every version.
-  await app11.withdraw();
-  assert.deepEqual(await app10.status(), { granted: false });
-  assert.deepEqual(await app11.status(), { granted: false });
+test("each app's consent request must name the recipients of the version it sends", async () => {
+  const { send, storedRow } = consentBackend();
+  const header = { "x-wingr-ai-consent-version": "2026-12-v2" };
+  for (const [recipients, version] of [
+    [["OpenRouter", "Google Vertex AI"], "2026-12-v2"],
+    [["OpenRouter", "Mistral AI"], "2026-11-v1"],
+    [["OpenRouter", "Google Vertex AI"], "2026-12-v1"],
+  ] as const)
+    assert.deepEqual(
+      await send({ action: "accept", recipients, version }, header),
+      { code: "consent_version_mismatch" },
+    );
+  assert.equal(storedRow(), null);
+});
+
+test("after updating from 1.0 the user is asked again, and the new answer is stored", async () => {
+  const { current, storeEarlier, storedVersion } = consentBackend();
+  storeEarlier("2026-11-v1", "OpenRouter, Google Vertex AI");
+  assert.deepEqual(await current.status(), { granted: false });
+  assert.deepEqual(await current.accept(), { granted: true });
+  assert.equal(storedVersion(), "2026-12-v2");
+  assert.deepEqual(await current.status(), { granted: true });
+  await current.withdraw();
+  assert.deepEqual(await current.status(), { granted: false });
 });

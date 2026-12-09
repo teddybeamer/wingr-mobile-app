@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { AI_CONSENT_VERSION } from "../_shared/ai-consent.ts";
 import { handleConversationRequest as handleConversationRequestCore } from "./analyze-conversation.ts";
 import { ConversationError, parseConversationRequest } from "./conversation.ts";
 import {
@@ -174,7 +175,7 @@ const freshToken = () => btoa(`device-token-${++tokenCounter}`);
 function deviceRequest(deviceCheckToken = DEVICE_TOKEN) {
   return new Request("http://localhost/ai-conversation-v2", {
     method: "POST",
-    headers: { authorization: "Bearer signed-user" },
+    headers: { authorization: "Bearer signed-user", "x-wingr-ai-consent-version": AI_CONSENT_VERSION },
     body: JSON.stringify({
       ...input,
       deviceCheckToken,
@@ -264,7 +265,7 @@ test("a semantic screenshot failure abandons the free preview without consuming 
   assert.equal(apple.marks(), 0);
 });
 
-test("a failed Apple finalization reuses the encrypted result without another Gemini call", async () => {
+test("a failed Apple finalization reuses the encrypted result without another AI call", async () => {
   const memory = createStore();
   const apple = createDeviceCheck({ failMarks: 1 });
   const manager = createManager(memory.store, apple.deviceCheck);
@@ -294,7 +295,7 @@ test("a failed Apple finalization reuses the encrypted result without another Ge
   assert.equal(memory.attempts(), 0);
 });
 
-test("a used DeviceCheck bit produces the Pro continuation without Gemini", async () => {
+test("a used DeviceCheck bit produces the Pro continuation without an AI call", async () => {
   const memory = createStore();
   const apple = createDeviceCheck({ used: true });
   let providerCalls = 0;
@@ -349,7 +350,7 @@ test("an uninitialized DeviceCheck state permits one generation and then blocks 
   assert.equal(laterStore.record(), undefined);
 });
 
-test("a DeviceCheck query failure remains fail-closed before Gemini", async () => {
+test("a DeviceCheck query failure remains fail-closed before the AI call", async () => {
   const memory = createStore();
   const apple = createDeviceCheck({
     queryError: new Error("Apple unavailable"),
@@ -750,7 +751,7 @@ test("the v2 store fails closed when finalizing errors or returns something unre
 const rawRequest = (body: unknown) =>
   new Request("http://localhost/ai-conversation-v2", {
     method: "POST",
-    headers: { authorization: "Bearer signed-user" },
+    headers: { authorization: "Bearer signed-user", "x-wingr-ai-consent-version": AI_CONSENT_VERSION },
     body: JSON.stringify(body),
   });
 
@@ -808,7 +809,7 @@ const untouched = {
   settle: 0,
 };
 
-test("an onboarding request without a DeviceCheck token is rejected before any entitlement, usage reservation or Gemini call", async () => {
+test("an onboarding request without a DeviceCheck token is rejected before any entitlement, usage reservation or AI call", async () => {
   const spies = createSpies();
   const bodies = [
     { ...input, isOnboardingGeneration: true },
@@ -827,7 +828,7 @@ test("an onboarding request without a DeviceCheck token is rejected before any e
   assert.deepEqual(spies.calls, untouched);
 });
 
-test("an empty, blank or malformed DeviceCheck token is rejected before any entitlement, usage reservation or Gemini call", async () => {
+test("an empty, blank or malformed DeviceCheck token is rejected before any entitlement, usage reservation or AI call", async () => {
   const spies = createSpies();
   for (const deviceCheckToken of [
     "",
@@ -861,7 +862,7 @@ test("an empty, blank or malformed DeviceCheck token is rejected before any enti
   assert.deepEqual(spies.calls, untouched);
 });
 
-test("a DeviceCheck token that Apple cannot verify fails closed before any entitlement, usage reservation or Gemini call", async () => {
+test("a DeviceCheck token that Apple cannot verify fails closed before any entitlement, usage reservation or AI call", async () => {
   const spies = createSpies();
   const memory = createStore();
   const apple = createDeviceCheck({
@@ -898,7 +899,7 @@ test("a tokened onboarding request fails closed when DeviceCheck is not configur
   assert.deepEqual(spies.calls, untouched);
 });
 
-test("a valid onboarding request is authorized only by the DeviceCheck trial and runs at low reasoning", async () => {
+test("a valid onboarding request is authorized only by the DeviceCheck trial and runs with reasoning off", async () => {
   const spies = createSpies();
   const memory = createStore();
   const apple = createDeviceCheck();
@@ -916,7 +917,7 @@ test("a valid onboarding request is authorized only by the DeviceCheck trial and
   );
   assert.equal(first.status, 200);
   assert.deepEqual(await first.json(), result);
-  assert.deepEqual(spies.efforts, [{ effort: "low" }]);
+  assert.deepEqual(spies.efforts, [{ effort: "none" }]);
   assert.equal(apple.marks(), 1);
   assert.equal(memory.claims(), 1);
   // No subscription lookup, no usage reservation or lease, nothing to settle.
@@ -944,7 +945,7 @@ test("a paid generation without a DeviceCheck token is unaffected and never touc
 
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), result);
-    assert.deepEqual(spies.efforts, [{ effort: "low" }]);
+    assert.deepEqual(spies.efforts, [{ effort: "none" }]);
     assert.deepEqual(spies.calls, {
       ...untouched,
       entitlement: 1,

@@ -174,25 +174,20 @@ test("the consent text names exactly the recipients the server enforces and expl
   const text = AI_CONSENT_PARAGRAPHS.join(" ");
   for (const recipient of AI_CONSENT_RECIPIENTS)
     assert.ok(text.includes(recipient));
-  assert.ok(text.includes("OpenRouter and Google Vertex AI"));
+  assert.ok(text.includes("OpenRouter and Mistral AI"));
   assert.ok(text.includes("withdraw your consent at any time in More"));
   assert.ok(!/securely/i.test(text));
   assert.ok(!/inference/i.test(text));
 });
 
-test("the consent text covers photos and discloses provider retention", () => {
+test("the consent text covers photos and states the zero data retention", () => {
   const text = AI_CONSENT_PARAGRAPHS.join(" ");
   assert.ok(text.includes("screenshots and photos you choose"));
   assert.ok(text.includes("including any messages and people in them"));
   assert.ok(
     text.includes(
-      "may keep content for safety and abuse prevention, even after processing",
+      "zero data retention: according to their policies, your content isn’t kept after processing or used to train AI models",
     ),
   );
-  assert.ok(text.includes("isn’t used to train AI models"));
-  assert.ok(
-    !/zero.(data.)?retention|\bZDR\b|not stored|never stored|stay private/i.test(
-      text,
-    ),
-  );
+  assert.ok(!/never stored|stay private|safety and abuse/i.test(text));
 });
