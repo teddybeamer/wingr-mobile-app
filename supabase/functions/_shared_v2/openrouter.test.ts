@@ -6,6 +6,7 @@ import {
   DEEPSEEK_MODEL,
   DEFAULT_MODEL,
   GEMINI_MODEL,
+  parseFeatureModel,
   parseModel,
   parseReasoningEffort,
   providerForModel,
@@ -325,6 +326,20 @@ test("Gemini is the default model; AI_MODEL only selects a known preset and anyt
   assert.equal(buildOpenRouterRequest(input).model, GEMINI_MODEL);
   assert.equal(providerForModel(GEMINI_MODEL), "google-vertex/global");
   assert.equal(providerForModel(DEEPSEEK_MODEL), "inference-net/fp8");
+});
+
+test("each feature has its own model secret, falls back to the shared AI_MODEL and defaults to Gemini", () => {
+  // Nothing set: Gemini.
+  assert.equal(parseFeatureModel(undefined, undefined), GEMINI_MODEL);
+  assert.equal(parseFeatureModel("", "  "), GEMINI_MODEL);
+  // Only the shared AI_MODEL: it still applies to every feature.
+  assert.equal(parseFeatureModel(undefined, DEEPSEEK_MODEL), DEEPSEEK_MODEL);
+  assert.equal(parseFeatureModel(" ", DEEPSEEK_MODEL), DEEPSEEK_MODEL);
+  // A feature secret wins over AI_MODEL, in both directions.
+  assert.equal(parseFeatureModel(DEEPSEEK_MODEL, GEMINI_MODEL), DEEPSEEK_MODEL);
+  assert.equal(parseFeatureModel(GEMINI_MODEL, DEEPSEEK_MODEL), GEMINI_MODEL);
+  // A set but unknown feature value is Gemini, never AI_MODEL's preset.
+  assert.equal(parseFeatureModel("openai/gpt-5", DEEPSEEK_MODEL), GEMINI_MODEL);
 });
 
 test("the DeepSeek preset pins inference.net with mandatory privacy and always sends an explicit reasoning effort", () => {

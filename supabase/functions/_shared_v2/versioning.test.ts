@@ -104,7 +104,8 @@ test("the v2 endpoint wires only v2 handler code and the unchanged shared securi
       .sort();
   assert.deepEqual(
     envNames(index).filter(
-      (name) => name !== "AI_REASONING_EFFORT" && name !== "AI_MODEL",
+      (name) =>
+        !["AI_REASONING_EFFORT", "AI_MODEL", "AI_MODEL_REPLIES"].includes(name),
     ),
     envNames(v1Index),
   );
@@ -143,9 +144,16 @@ test("v2 function config requires a verified JWT like v1", () => {
   assert.match(config, /\[functions\.ai-conversation\]\s*\nverify_jwt = true/);
 });
 
-test("v2 selects its model only from the optional AI_MODEL secret; v1 never reads it", () => {
+test("v2 selects its model only from AI_MODEL_REPLIES or else AI_MODEL, Openers from AI_MODEL_OPENERS or else AI_MODEL; v1 never reads them", () => {
   const index = read("../ai-conversation-v2/index.ts");
-  assert.match(index, /model: parseModel\(Deno\.env\.get\("AI_MODEL"\)\)/);
+  assert.match(
+    index,
+    /model: parseFeatureModel\(\s*Deno\.env\.get\("AI_MODEL_REPLIES"\),\s*Deno\.env\.get\("AI_MODEL"\),\s*\)/,
+  );
+  assert.match(
+    read("../ai-opener/index.ts"),
+    /model: parseFeatureModel\(\s*Deno\.env\.get\("AI_MODEL_OPENERS"\),\s*Deno\.env\.get\("AI_MODEL"\),\s*\)/,
+  );
   assert.doesNotMatch(read("../ai-conversation/index.ts"), /AI_MODEL/);
   assert.match(
     read("../_shared/openrouter.ts"),

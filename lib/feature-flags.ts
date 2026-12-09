@@ -1,5 +1,4 @@
-// Start Conversation needs the ai-opener endpoint, which is on staging only. It
-// shows in dev and staging builds; production builds hide it until the endpoint
-// is deployed to production.
-export const START_CONVERSATION_ENABLED =
-  __DEV__ || process.env.EXPO_PUBLIC_WINGR_STAGING === "1";
+// Start Conversation (Openers) needs the ai-opener endpoint and the 1.1 consent
+// (2026-12-v1) on the backend the build talks to. It ships in every build from
+// WiNGR 1.1; set this to false to hide it again in a build.
+export const START_CONVERSATION_ENABLED = true;

@@ -11,7 +11,8 @@ import { buildConversationPrompt, SYSTEM_PROMPT } from "./prompting.ts";
 // Model presets. Each preset pins exactly one provider: there is no provider or
 // model fallback chain, and ZDR / data_collection:deny stay on for every preset.
 // Gemini is the default and the only production configuration; another preset is
-// selected only by the AI_MODEL secret, and any other value falls back to Gemini.
+// selected only by a model secret (see parseFeatureModel), and any other value
+// falls back to Gemini.
 export const GEMINI_MODEL = "google/gemini-3.8-flash";
 export const DEEPSEEK_MODEL = "deepseek/deepseek-v4.1-flash-1017";
 export const DEFAULT_MODEL = GEMINI_MODEL;
@@ -65,6 +66,17 @@ export function parseModel(value: string | null | undefined): ModelId {
   return requested && Object.hasOwn(MODEL_PRESETS, requested)
     ? (requested as ModelId)
     : DEFAULT_MODEL;
+}
+
+// The model of one feature: its own secret (AI_MODEL_REPLIES for Get Replies and
+// the Vibe Check, AI_MODEL_OPENERS for Start Conversation) when it is set,
+// otherwise the shared AI_MODEL, otherwise Gemini. A set feature secret with an
+// unknown value falls back to Gemini, never to AI_MODEL.
+export function parseFeatureModel(
+  featureValue: string | null | undefined,
+  sharedValue: string | null | undefined,
+): ModelId {
+  return parseModel(featureValue?.trim() ? featureValue : sharedValue);
 }
 
 export function providerForModel(model: ModelId) {

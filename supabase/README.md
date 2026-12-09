@@ -96,7 +96,23 @@ provider request, handler). Authentication, RevenueCat verification, usage limit
 DeviceCheck onboarding trials, CORS and the single `ConversationError` class are reused
 unchanged from `_shared`, and both endpoints use the same project secrets and database.
 The v2 endpoint needs no new secret. `AI_REASONING_EFFORT` is optional; leave it unset to
-use `low`. Deploy v2 with an explicit project ref and never with a bare `deploy`:
+use `low`.
+
+Model selection (all optional; unset means Gemini on Google Vertex):
+
+| Secret | Used by | Falls back to |
+| --- | --- | --- |
+| `AI_MODEL_REPLIES` | `ai-conversation-v2` (Get Replies and the Vibe Check) | `AI_MODEL`, then Gemini |
+| `AI_MODEL_OPENERS` | `ai-opener` (Start Conversation) | `AI_MODEL`, then Gemini |
+| `AI_MODEL` | both, when their own secret is unset (kept for existing configurations) | Gemini |
+
+Only an exact preset id in `_shared_v2/openrouter.ts` selects a model; any other value of a
+set secret means Gemini. A model whose provider the consent text does not name is refused
+with `ai_provider_not_disclosed` before anything is sent, so the DeepSeek preset
+(`inference-net/fp8`) cannot be used until the consent covers its provider. Secrets are read
+when an instance starts, so a change can take a short while to apply everywhere.
+
+Deploy v2 with an explicit project ref and never with a bare `deploy`:
 
 ```sh
 supabase functions deploy ai-conversation-v2 --project-ref <verified-project-ref>
