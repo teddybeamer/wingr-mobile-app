@@ -836,7 +836,7 @@ test("a limit rejection reserves nothing, so it is never settled or charged", as
   assert.equal(response.status, 429);
   assert.deepEqual(await response.json(), {
     code: "usage_limit",
-    error: "You’ve reached your reply limit. Please check back later.",
+    error: "You’ve used WiNGR a lot today. Please check back later.",
     retryAt: "2026-10-09T14:34:00.000Z",
   });
   assert.equal(calls, 0);

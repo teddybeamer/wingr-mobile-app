@@ -205,8 +205,11 @@ claims usage or calls OpenRouter.
 `ai-conversation-v2` and `ai-opener`, generations are unlimited for every Pro plan
 except for one guard against abuse: at most 200 settled attempts in any rolling
 24 hours. `reserve_ai_generation` returns `usage_limit` with `retryAt` when it is
-reached, and the app shows a “short break” notice. Everything below about plan
-limits describes the frozen `ai-conversation` (v1) path, which is unchanged.
+reached, and the app shows a “short break” notice. A tested rollback (back to
+Weekly 125 per 7 days and Monthly 500 per 30 days) is kept in
+`supabase/rollback/20261114120000_fair_use_generation_limit.rollback.sql`; it is not
+a migration and is never applied by `db push`. Everything below about plan limits
+describes the frozen `ai-conversation` (v1) path, which is unchanged.
 
 Weekly subscribers can dispatch 125 AI generation attempts in a rolling seven-day
 window. Monthly subscribers retain 500 attempts in a rolling 30-day window. The
@@ -270,9 +273,12 @@ or concurrent settlement of one lease charges at most once. Settlement runs
 synchronously, once, with a 3-second timeout and no retry. If it fails after a
 valid reply, the reply is still returned and the user is not charged; the failure is
 logged (`generation settlement failed`, fixed fields only) and the lease frees
-itself within 60 seconds. Weekly (125 per 7 days), Monthly (500 per 30 days) and the
-DeviceCheck onboarding preview, which never reserves or settles, are unchanged.
-Apply the migration before deploying the updated function.
+itself within 60 seconds. The DeviceCheck onboarding preview never reserves or
+settles. The limit itself is the fair use guard above (200 settled attempts per
+rolling 24 hours, any Pro plan, since `20261114120000`); before that migration it
+was Weekly 125 per 7 days and Monthly 500 per 30 days, which is still the limit of
+the frozen `ai-conversation` (v1). Apply the migration before deploying the updated
+function.
 
 On iOS, onboarding uses Apple DeviceCheck bit 0 as the durable, one-preview-per-
 iPhone marker. A client-created trial ID and a hash of the one-time DeviceCheck
@@ -337,8 +343,8 @@ the claim are set only after a valid reply is stored.
 - The free reply is not an attempt. Finalizing calls
   `finalize_onboarding_device_trial_v2` (migration
   `20261020150000_onboarding_trial_free_finalize.sql`), which makes the account claim
-  but records no `ai_generation_attempts` row, so the reply never reduces the Weekly
-  (125) or Monthly (500) allowance. The original function, which `ai-conversation`
+  but records no `ai_generation_attempts` row, so the reply never counts toward the
+  fair use limit of 200 per 24 hours. The original function, which `ai-conversation`
   still calls, records an attempt as before. Attempts recorded by it for accounts
   that already onboarded are not rewritten.
 - DeviceCheck is queried again just before the reply is stored, so a request that

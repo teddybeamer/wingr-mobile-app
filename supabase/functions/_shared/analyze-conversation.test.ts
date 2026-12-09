@@ -787,7 +787,7 @@ test("the usage limit rejects before Gemini, including concurrent requests", asy
   assert.equal(second.status, 429);
   assert.deepEqual(await second.json(), {
     code: "usage_limit",
-    error: "You’ve reached your reply limit. Please check back later.",
+    error: "You’ve used WiNGR a lot today. Please check back later.",
     retryAt: "2026-10-09T14:34:00.000Z",
   });
   assert.equal(calls, 1);

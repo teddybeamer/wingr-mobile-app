@@ -121,7 +121,7 @@ export class ConversationError extends Error {
             generation_protection_unavailable:
               "WiNGR could not safely start a reply right now. Please try again.",
             usage_limit:
-              "You’ve reached your reply limit. Please check back later.",
+              "You’ve used WiNGR a lot today. Please check back later.",
             onboarding_reply_used:
               "You've already used your free onboarding reply.",
             onboarding_device_reply_used:
