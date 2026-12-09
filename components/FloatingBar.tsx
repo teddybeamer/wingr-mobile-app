@@ -9,9 +9,26 @@ import {
   View,
   type ViewStyle,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-// Space between the bottom safe area and a floating bar.
-export const FLOATING_BAR_BOTTOM = 16;
+// Where floating bars (the tab bar, the Replies and Openers action bars) sit:
+// 4 pt into the home-indicator area, and never closer than 16 pt to the
+// bottom edge of the display (phones without a home indicator).
+const FLOATING_BAR_INTO_HOME_INDICATOR = 4;
+const FLOATING_BAR_MIN_EDGE_GAP = 16;
+
+// The space below a floating bar, measured from the bottom of the display
+// (`display`) and from the bottom of a screen (`screen`): on iOS the app's
+// SafeAreaView ends screens above the home indicator; Android is edge to edge.
+export function useFloatingBarBottom() {
+  const insets = useSafeAreaInsets();
+  const display = Math.max(
+    insets.bottom - FLOATING_BAR_INTO_HOME_INDICATOR,
+    FLOATING_BAR_MIN_EDGE_GAP,
+  );
+  const belowScreen = Platform.OS === "ios" ? insets.bottom : 0;
+  return { display, screen: display - belowScreen };
+}
 
 // Apple's Liquid Glass (iOS 26+), through expo-glass-effect. It is loaded only
 // when the native module is in the build, so an older dev client (or Android)

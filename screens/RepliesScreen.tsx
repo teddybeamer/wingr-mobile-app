@@ -9,7 +9,7 @@ import {
 } from "react-native";
 
 import { FittedScreenshot } from "../components/FittedScreenshot";
-import { FLOATING_BAR_BOTTOM, FloatingBar } from "../components/FloatingBar";
+import { FloatingBar, useFloatingBarBottom } from "../components/FloatingBar";
 import { HeaderBackButton } from "../components/HeaderBackButton";
 import { ScreenHeader, ScreenHeaderTitle } from "../components/ScreenHeader";
 import {
@@ -36,8 +36,6 @@ const STAGE_ASPECT_RATIO = 328 / 208;
 const STAGE_PADDING = { bottom: 15, horizontal: 16, top: 11 } as const;
 
 const REPLIES_SCREEN = {
-  // Space between the bottom of the screen and the action bar.
-  actionBarBottomOffset: FLOATING_BAR_BOTTOM,
   actionBarFallbackHeight: 56,
   actionBarScrollGap: 24,
   revealGap: 16,
@@ -96,6 +94,8 @@ export function RepliesScreen({
   const errorPresentation = replyError
     ? getReplyErrorPresentation(replyError)
     : null;
+  // Space between the bottom of the screen and the action bar.
+  const actionBarBottom = useFloatingBarBottom().screen;
   const scrollViewRef = useRef<ScrollView>(null);
   const scrollOffsetRef = useRef(0);
   const scrollViewportHeightRef = useRef(0);
@@ -184,7 +184,7 @@ export function RepliesScreen({
     const visibleViewportHeight =
       scrollViewportHeightRef.current -
       actionBarHeightRef.current -
-      REPLIES_SCREEN.actionBarBottomOffset;
+      actionBarBottom;
 
     if (
       !layout ||
@@ -250,131 +250,135 @@ export function RepliesScreen({
   };
 
   return (
-    <View style={styles.screen}>
-      <ScreenHeader
-        center={<ScreenHeaderTitle>{title}</ScreenHeaderTitle>}
-        left={<HeaderBackButton onPress={onBack} />}
-      />
+    // The action bar sits beside the clipped screen, so the part of it that
+    // reaches into the home-indicator area is not cut off.
+    <View style={styles.root}>
+      <View style={styles.screen}>
+        <ScreenHeader
+          center={<ScreenHeaderTitle>{title}</ScreenHeaderTitle>}
+          left={<HeaderBackButton onPress={onBack} />}
+        />
 
-      <ScrollView
-        bounces={false}
-        contentContainerStyle={[
-          styles.scrollContent,
-          {
-            paddingBottom:
-              actionBarHeight +
-              REPLIES_SCREEN.actionBarBottomOffset +
-              REPLIES_SCREEN.actionBarScrollGap,
-          },
-        ]}
-        onLayout={(event) => {
-          scrollViewportHeightRef.current = event.nativeEvent.layout.height;
-          revealPendingReply();
-        }}
-        onContentSizeChange={(_width, height) => {
-          scrollContentHeightRef.current = height;
-        }}
-        onScroll={(event) => {
-          scrollOffsetRef.current = event.nativeEvent.contentOffset.y;
-        }}
-        ref={scrollViewRef}
-        scrollEventThrottle={16}
-        showsVerticalScrollIndicator={false}
-      >
-        <View
+        <ScrollView
+          bounces={false}
+          contentContainerStyle={[
+            styles.scrollContent,
+            {
+              paddingBottom:
+                actionBarHeight +
+                actionBarBottom +
+                REPLIES_SCREEN.actionBarScrollGap,
+            },
+          ]}
           onLayout={(event) => {
-            repliesConversationOffsetYRef.current = event.nativeEvent.layout.y;
+            scrollViewportHeightRef.current = event.nativeEvent.layout.height;
             revealPendingReply();
-            scheduleScrollToInsight();
           }}
-          style={styles.conversation}
+          onContentSizeChange={(_width, height) => {
+            scrollContentHeightRef.current = height;
+          }}
+          onScroll={(event) => {
+            scrollOffsetRef.current = event.nativeEvent.contentOffset.y;
+          }}
+          ref={scrollViewRef}
+          scrollEventThrottle={16}
+          showsVerticalScrollIndicator={false}
         >
-          {selectedScreenshotUri ? (
-            <View style={styles.stage}>
-              <Image
-                accessibilityIgnoresInvertColors
-                resizeMode="cover"
-                source={stageBackdrop}
-                style={styles.stageBackdrop}
-              />
-              <View style={styles.stageScreenshot}>
-                <FittedScreenshot
-                  frameRef={screenshotFrameRef}
-                  hidden={isScreenshotHidden}
-                  shadow
-                  uri={selectedScreenshotUri}
-                />
-                <Pressable
-                  accessibilityLabel="Preview screenshot"
-                  accessibilityRole="button"
-                  onPress={openPreview}
-                  style={StyleSheet.absoluteFill}
-                />
-              </View>
-            </View>
-          ) : null}
-          {insight || vibeCheck ? (
-            <View
-              onLayout={(event) => {
-                insightOffsetYRef.current = event.nativeEvent.layout.y;
-                scheduleScrollToInsight();
-              }}
-            >
-              <InsightScrollContext.Provider
-                value={scrollToInsight ? scrollInsightOnOpen : null}
-              >
-                {insight ??
-                  (vibeCheck ? (
-                    // Closed at first, like Start Conversation's The Angle,
-                    // so the replies are what the user notices first.
-                    <VibeCheckCard
-                      presentation="inlineExpandable"
-                      vibeCheck={vibeCheck}
-                    />
-                  ) : null)}
-              </InsightScrollContext.Provider>
-            </View>
-          ) : null}
-          <RepliesContent
-            copyEvent={copyEvent}
-            isGenerating={isGeneratingReplies}
-            lastGeneratedReplyId={lastGeneratedReplyId}
-            onContentLayout={(layout) => {
-              repliesContentOffsetYRef.current = layout.y;
+          <View
+            onLayout={(event) => {
+              repliesConversationOffsetYRef.current = event.nativeEvent.layout.y;
               revealPendingReply();
+              scheduleScrollToInsight();
             }}
-            onRefreshReplies={onRefreshReplies}
-            onReplyLayout={requestReplyReveal}
-            onToneChange={onToneChange}
-            presentation="mainFeed"
-            replies={replies}
-            selectedTone={selectedTone}
-            showControls={false}
-            showTypingIndicator
-          />
-          {errorPresentation ? (
-            <InlineErrorCard
-              message={errorPresentation.message}
-              onPrimaryAction={
-                errorPresentation.dismiss
-                  ? onDismissReplyError
-                  : () => {
-                      void onRefreshReplies();
-                    }
-              }
-              primaryLabel={errorPresentation.primaryLabel}
-              title={errorPresentation.title}
+            style={styles.conversation}
+          >
+            {selectedScreenshotUri ? (
+              <View style={styles.stage}>
+                <Image
+                  accessibilityIgnoresInvertColors
+                  resizeMode="cover"
+                  source={stageBackdrop}
+                  style={styles.stageBackdrop}
+                />
+                <View style={styles.stageScreenshot}>
+                  <FittedScreenshot
+                    frameRef={screenshotFrameRef}
+                    hidden={isScreenshotHidden}
+                    shadow
+                    uri={selectedScreenshotUri}
+                  />
+                  <Pressable
+                    accessibilityLabel="Preview screenshot"
+                    accessibilityRole="button"
+                    onPress={openPreview}
+                    style={StyleSheet.absoluteFill}
+                  />
+                </View>
+              </View>
+            ) : null}
+            {insight || vibeCheck ? (
+              <View
+                onLayout={(event) => {
+                  insightOffsetYRef.current = event.nativeEvent.layout.y;
+                  scheduleScrollToInsight();
+                }}
+              >
+                <InsightScrollContext.Provider
+                  value={scrollToInsight ? scrollInsightOnOpen : null}
+                >
+                  {insight ??
+                    (vibeCheck ? (
+                      // Closed at first, like Start Conversation's The Angle,
+                      // so the replies are what the user notices first.
+                      <VibeCheckCard
+                        presentation="inlineExpandable"
+                        vibeCheck={vibeCheck}
+                      />
+                    ) : null)}
+                </InsightScrollContext.Provider>
+              </View>
+            ) : null}
+            <RepliesContent
+              copyEvent={copyEvent}
+              isGenerating={isGeneratingReplies}
+              lastGeneratedReplyId={lastGeneratedReplyId}
+              onContentLayout={(layout) => {
+                repliesContentOffsetYRef.current = layout.y;
+                revealPendingReply();
+              }}
+              onRefreshReplies={onRefreshReplies}
+              onReplyLayout={requestReplyReveal}
+              onToneChange={onToneChange}
+              presentation="mainFeed"
+              replies={replies}
+              selectedTone={selectedTone}
+              showControls={false}
+              showTypingIndicator
             />
-          ) : null}
-        </View>
-      </ScrollView>
+            {errorPresentation ? (
+              <InlineErrorCard
+                message={errorPresentation.message}
+                onPrimaryAction={
+                  errorPresentation.dismiss
+                    ? onDismissReplyError
+                    : () => {
+                        void onRefreshReplies();
+                      }
+                }
+                primaryLabel={errorPresentation.primaryLabel}
+                title={errorPresentation.title}
+              />
+            ) : null}
+          </View>
+        </ScrollView>
+      </View>
 
       <FloatingBar
         onLayout={(event) => {
           handleActionBarLayout(event.nativeEvent.layout.height);
         }}
         padding={spacing.sm}
-        style={styles.actionBarPosition}
+        style={[styles.actionBarPosition, { bottom: actionBarBottom }]}
       >
         <ReplyActionBar
           isGenerating={isGeneratingReplies}
@@ -400,10 +404,10 @@ export function RepliesScreen({
 const styles = StyleSheet.create({
   actionBarPosition: {
     alignSelf: "center",
-    bottom: REPLIES_SCREEN.actionBarBottomOffset,
     position: "absolute",
   },
   conversation: { gap: spacing.lg, width: "100%" },
+  root: { flex: 1 },
   scrollContent: { paddingHorizontal: layout.pageGutter },
   screen: {
     backgroundColor: colors.background,

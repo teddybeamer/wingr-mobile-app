@@ -27,6 +27,12 @@ public final class WingrTabBarModule: Module {
       Prop("inactiveColor") { (view: WingrTabBarView, color: UIColor) in
         view.bar.inactiveColor = color
       }
+      Prop("activeLabelColor") { (view: WingrTabBarView, color: UIColor) in
+        view.bar.activeLabelColor = color
+      }
+      Prop("activeLabelFontName") { (view: WingrTabBarView, name: String) in
+        view.bar.activeLabelFontName = name
+      }
       Prop("labelFontName") { (view: WingrTabBarView, name: String) in
         view.bar.labelFontName = name
       }

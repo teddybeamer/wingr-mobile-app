@@ -280,6 +280,7 @@ function WingrApp({
     [fontFamilies.body]: require("./assets/fonts/UncutSans-Medium.otf"),
     [fontFamilies.bodyRegular]: require("./assets/fonts/UncutSans-Regular.otf"),
     [fontFamilies.bodySemibold]: require("./assets/fonts/UncutSans-Semibold.otf"),
+    [fontFamilies.bodyBold]: require("./assets/fonts/UncutSans-Bold.otf"),
   });
 
   const launchDestination = getLaunchDestination({

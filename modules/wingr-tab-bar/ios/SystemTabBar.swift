@@ -17,6 +17,9 @@ final class SystemTabBar: UIView, UITabBarDelegate {
   var tabs: [SystemTab] = [] { didSet { needsRebuild = needsRebuild || tabs != oldValue } }
   var activeColor: UIColor = .systemBlue { didSet { needsRebuild = needsRebuild || activeColor != oldValue } }
   var inactiveColor: UIColor = .lightGray { didSet { needsRebuild = needsRebuild || inactiveColor != oldValue } }
+  // The active tab's label; the active icon keeps activeColor.
+  var activeLabelColor: UIColor? { didSet { needsRebuild = needsRebuild || activeLabelColor != oldValue } }
+  var activeLabelFontName: String? { didSet { needsRebuild = needsRebuild || activeLabelFontName != oldValue } }
   var labelFontName: String? { didSet { needsRebuild = needsRebuild || labelFontName != oldValue } }
   var labelFontSize: CGFloat = 12 { didSet { needsRebuild = needsRebuild || labelFontSize != oldValue } }
   var activeId: String?
@@ -73,7 +76,28 @@ final class SystemTabBar: UIView, UITabBarDelegate {
     let font =
       labelFontName.flatMap { UIFont(name: $0, size: labelFontSize) }
       ?? .systemFont(ofSize: labelFontSize)
-    bar.tintColor = activeColor
+    let activeFont =
+      activeLabelFontName.flatMap { UIFont(name: $0, size: labelFontSize) } ?? font
+    let selectedLabelColor = activeLabelColor ?? activeColor
+    // The glass bar draws the selected title in its tint colour and takes title
+    // fonts from its appearance, not from the items. The icons are drawn in
+    // their own colours, so the tint only reaches the labels.
+    bar.tintColor = selectedLabelColor
+    let appearance = bar.standardAppearance.copy()
+    for layout in [
+      appearance.stackedLayoutAppearance, appearance.inlineLayoutAppearance,
+      appearance.compactInlineLayoutAppearance,
+    ] {
+      // UIKit leaves 4 pt between icon and title; the design has 6.
+      layout.normal.titlePositionAdjustment = UIOffset(horizontal: 0, vertical: 2)
+      layout.selected.titlePositionAdjustment = UIOffset(horizontal: 0, vertical: 2)
+      layout.normal.titleTextAttributes = [.font: font, .foregroundColor: inactiveColor]
+      layout.selected.titleTextAttributes = [
+        .font: activeFont, .foregroundColor: selectedLabelColor,
+      ]
+    }
+    bar.standardAppearance = appearance
+    bar.scrollEdgeAppearance = appearance
     bar.items = tabs.enumerated().map { index, tab in
       let icon = Self.icon(tab.iconPaths)
       // Original colours: the glass bar ignores its own unselected tint.
@@ -86,7 +110,8 @@ final class SystemTabBar: UIView, UITabBarDelegate {
       item.setTitleTextAttributes(
         [.font: font, .foregroundColor: inactiveColor], for: .normal)
       item.setTitleTextAttributes(
-        [.font: font, .foregroundColor: activeColor], for: .selected)
+        [.font: activeFont, .foregroundColor: selectedLabelColor],
+        for: .selected)
       return item
     }
   }

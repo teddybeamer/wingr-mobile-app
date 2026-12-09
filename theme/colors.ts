@@ -4,6 +4,8 @@
 export const colors = {
   background: "#080808",
   primaryBlue: "#1970FD",
+  // Figma "base/white".
+  white: "#FFFFFF",
 
   neutral50: "#FAFAFA",
   neutral100: "#F5F5F5",

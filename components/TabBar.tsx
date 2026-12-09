@@ -16,7 +16,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { colors, fontFamilies, iconSizes } from "../theme";
-import { FLOATING_BAR_BOTTOM, LIQUID_GLASS_AVAILABLE } from "./FloatingBar";
+import { LIQUID_GLASS_AVAILABLE, useFloatingBarBottom } from "./FloatingBar";
 
 export type AppTab = "home" | "openers" | "replies";
 
@@ -62,6 +62,8 @@ const TABS: Tab[] = [
 type SystemTabBarProps = ViewProps & {
   activeColor: string;
   activeId: AppTab;
+  activeLabelColor: string;
+  activeLabelFontName: string;
   inactiveColor: string;
   labelFontName: string;
   labelFontSize: number;
@@ -80,8 +82,10 @@ export type TabBarLook = "auto" | "fullWidth";
 
 // The pill's height is UIKit's own.
 const SYSTEM_BAR_HEIGHT = 62;
-// Uncut Sans Regular's PostScript name, which is what UIKit looks fonts up by.
-const LABEL_FONT_POSTSCRIPT_NAME = "UncutSans-Rg";
+// Labels (Figma 6982:397): Medium in neutral/300, the active tab's in Bold
+// white; the active icon stays blue. UIKit looks fonts up by PostScript name.
+const LABEL_FONT_POSTSCRIPT_NAME = "UncutSans-Md";
+const ACTIVE_LABEL_FONT_POSTSCRIPT_NAME = "UncutSans-Bd";
 const LABEL_FONT_SIZE = 12;
 
 // Full-width bar (Figma 6984:415): the space around the tabs, and how far they
@@ -91,8 +95,8 @@ const FULL_WIDTH_MIN_BOTTOM_PADDING = 10;
 const FULL_WIDTH_HOME_INDICATOR_OVERLAP = 10;
 const LABEL_LINE_HEIGHT = 15;
 const LABEL_MAX_SCALE = 1.2;
-// 2 + icon 24 + 4 + label + 2.
-const TAB_HEIGHT_WITHOUT_LABEL = 32;
+// 2 + icon 24 + 6 + label + 2.
+const TAB_HEIGHT_WITHOUT_LABEL = 34;
 
 function useFullWidthMetrics() {
   const insets = useSafeAreaInsets();
@@ -116,10 +120,11 @@ function useFullWidthMetrics() {
 export function useTabBarSpace(look: TabBarLook = "auto") {
   const insets = useSafeAreaInsets();
   const fullWidth = useFullWidthMetrics();
+  const floatingBarBottom = useFloatingBarBottom();
   const belowScreen = Platform.OS === "ios" ? insets.bottom : 0;
   const barTop =
     SystemTabBar && look === "auto"
-      ? insets.bottom + FLOATING_BAR_BOTTOM + SYSTEM_BAR_HEIGHT
+      ? floatingBarBottom.display + SYSTEM_BAR_HEIGHT
       : fullWidth.height;
   return barTop - belowScreen;
 }
@@ -147,7 +152,7 @@ export function TabBar({
   revealed?: boolean;
   showOpeners?: boolean;
 }) {
-  const insets = useSafeAreaInsets();
+  const floatingBarBottom = useFloatingBarBottom();
   // Moves but does not fade: glass is not drawn under a transparent parent.
   const entrance = useRef(new Animated.Value(revealed ? 1 : 0)).current;
 
@@ -196,13 +201,15 @@ export function TabBar({
         <SystemTabBar
           activeColor={colors.primaryBlue}
           activeId={active}
+          activeLabelColor={colors.white}
+          activeLabelFontName={ACTIVE_LABEL_FONT_POSTSCRIPT_NAME}
           inactiveColor={colors.neutral300}
           labelFontName={LABEL_FONT_POSTSCRIPT_NAME}
           labelFontSize={LABEL_FONT_SIZE}
           onSelectTab={({ nativeEvent }) => select(nativeEvent.id)}
           style={{
             height: SYSTEM_BAR_HEIGHT,
-            marginBottom: insets.bottom + FLOATING_BAR_BOTTOM,
+            marginBottom: floatingBarBottom.display,
           }}
           tabs={tabs.map(({ iconPaths, id, title }) => ({
             iconPaths,
@@ -247,7 +254,7 @@ function FullWidthTabBar({
       <View accessibilityRole="tablist" style={styles.row}>
         {tabs.map(({ icon: Icon, id, title }) => {
           const selected = id === active;
-          const color = selected ? colors.primaryBlue : colors.neutral300;
+          const iconColor = selected ? colors.primaryBlue : colors.neutral300;
           return (
             <Pressable
               accessibilityLabel={title}
@@ -262,11 +269,11 @@ function FullWidthTabBar({
                 pressed && !selected && styles.tabPressed,
               ]}
             >
-              <Icon color={color} size={iconSizes.lg} />
+              <Icon color={iconColor} size={iconSizes.lg} />
               <Text
                 maxFontSizeMultiplier={LABEL_MAX_SCALE}
                 numberOfLines={1}
-                style={[styles.label, { color }]}
+                style={[styles.label, selected && styles.labelSelected]}
               >
                 {title}
               </Text>
@@ -282,10 +289,12 @@ const styles = StyleSheet.create({
   fullWidth: { overflow: "hidden", paddingTop: FULL_WIDTH_TOP_PADDING },
   fullWidthWash: { backgroundColor: "rgba(10, 10, 10, 0.1)" },
   label: {
-    fontFamily: fontFamilies.bodyRegular,
+    color: colors.neutral300,
+    fontFamily: fontFamilies.body,
     fontSize: LABEL_FONT_SIZE,
     lineHeight: LABEL_LINE_HEIGHT,
   },
+  labelSelected: { color: colors.white, fontFamily: fontFamilies.bodyBold },
   overlay: { bottom: 0, left: 0, position: "absolute", right: 0 },
   row: {
     alignItems: "center",
@@ -296,7 +305,7 @@ const styles = StyleSheet.create({
   tab: {
     alignItems: "center",
     borderRadius: 30,
-    gap: 4,
+    gap: 6,
     paddingVertical: 2,
     width: 70,
   },
