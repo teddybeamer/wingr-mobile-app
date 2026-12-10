@@ -110,7 +110,7 @@ export const onboardingContent: Record<
       { color: "blue", text: "our word" },
       { text: " for it" },
     ],
-    body: "Here’s what people using WiNGR are saying.",
+    body: "Here’s what people say about our lines.",
     ctaLabel: "Next",
   },
   paywall: {

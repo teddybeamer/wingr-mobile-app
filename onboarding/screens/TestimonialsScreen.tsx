@@ -17,14 +17,16 @@ const SOCIAL_PROOF_ENTRANCE = FadeInLeft.duration(420)
   .delay(280)
   .easing(Easing.out(Easing.cubic));
 
+// Real comments, quoted as written. The attribution says who wrote them and
+// where, so they are never mistaken for App Store reviews or ratings.
 const testimonials = [
   {
-    author: "Dylan",
+    attribution: "Dylan, on TikTok",
     quote: "Bruh I got a gf because of\nthe lines 😭✌️",
     rotation: "-4deg",
   },
   {
-    author: "Anonymous WiNGR user",
+    attribution: "Anonymous, on TikTok",
     quote: "It landed me a date 😹😹👍",
     rotation: "4deg",
   },
@@ -42,7 +44,7 @@ export function TestimonialsScreen(props: OnboardingScreenProps) {
                   ? FIRST_TESTIMONIAL_ENTRANCE
                   : SECOND_TESTIMONIAL_ENTRANCE
               }
-              key={testimonial.author}
+              key={testimonial.attribution}
               style={styles.cardEntrance}
             >
               <View
@@ -53,7 +55,7 @@ export function TestimonialsScreen(props: OnboardingScreenProps) {
               >
                 <View style={styles.card}>
                   <Text style={styles.quote}>{testimonial.quote}</Text>
-                  <Text style={styles.author}>{testimonial.author}</Text>
+                  <Text style={styles.author}>{testimonial.attribution}</Text>
                 </View>
               </View>
             </Animated.View>
@@ -64,15 +66,8 @@ export function TestimonialsScreen(props: OnboardingScreenProps) {
           entering={SOCIAL_PROOF_ENTRANCE}
           style={styles.socialProof}
         >
-          <View accessibilityLabel="Five stars" style={styles.stars}>
-            {Array.from({ length: 5 }).map((_, index) => (
-              <Text key={index} style={styles.star}>
-                ★
-              </Text>
-            ))}
-          </View>
           <Text style={styles.socialProofText}>
-            Loved by thousands of people{"\n"}getting better replies.
+            Real words from real people.
           </Text>
           <Image
             accessible={false}
@@ -135,15 +130,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 17,
     textAlign: "center",
-  },
-  star: {
-    color: "#1970FD",
-    fontSize: 27,
-    lineHeight: 27,
-  },
-  stars: {
-    flexDirection: "row",
-    gap: 5,
   },
   underline: {
     height: 14,
