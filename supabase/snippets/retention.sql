@@ -3,8 +3,11 @@
 -- Read-only. Run it in the Supabase SQL editor (production or staging). It needs
 -- no analytics SDK in the app, no device identifier and no new data: the cohort
 -- is the anonymous account, which the app creates on first launch, and a user
--- counts as active on a day when they got at least one AI result (a settled
--- generation in ai_generation_attempts, or the free onboarding preview).
+-- counts as active on a day when they got at least one AI result: a settled
+-- generation in ai_generation_attempts, or the free onboarding preview in
+-- onboarding_ai_reply_claims. The preview is not in ai_generation_attempts
+-- since 1.1 (finalize_onboarding_device_trial_v2), and onboarding_device_trials
+-- is no use here: its rows are deleted within about 15 minutes.
 --
 -- Limits, by design:
 --   * Opening the app without generating anything is not counted as active.
@@ -34,8 +37,8 @@ activity as (
   select user_id, (attempted_at at time zone 'UTC')::date as day
   from public.ai_generation_attempts
   union
-  select user_id, (created_at at time zone 'UTC')::date
-  from public.onboarding_device_trials
+  select user_id, (claimed_at at time zone 'UTC')::date
+  from public.onboarding_ai_reply_claims
 ),
 per_user as (
   select c.user_id,
@@ -75,8 +78,8 @@ activity as (
   select user_id, (attempted_at at time zone 'UTC')::date as day
   from public.ai_generation_attempts
   union
-  select user_id, (created_at at time zone 'UTC')::date
-  from public.onboarding_device_trials
+  select user_id, (claimed_at at time zone 'UTC')::date
+  from public.onboarding_ai_reply_claims
 ),
 first_use as (
   select user_id, min(day) as day0
