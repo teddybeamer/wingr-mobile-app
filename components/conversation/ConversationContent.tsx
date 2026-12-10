@@ -1,5 +1,4 @@
 import * as Clipboard from "expo-clipboard";
-import { BlurView } from "expo-blur";
 import { posthog } from "../../lib/posthog";
 import { FloatingSheet } from "../FloatingSheet";
 import { useInsightScroll } from "./InsightScroll";
@@ -41,16 +40,13 @@ import {
   ActivityIndicator,
   Animated,
   Easing,
-  Image,
   type LayoutChangeEvent,
-  Platform,
   Pressable,
   StyleSheet,
   type StyleProp,
   Text,
   TouchableOpacity,
   View,
-  useWindowDimensions,
   type ViewStyle,
 } from "react-native";
 import type {
@@ -230,58 +226,6 @@ const INTEREST_METER_PROGRESS: Record<VibeCheck["interestLevel"], number> = {
 export function getToneLabel(tone: ReplyTone | RecommendedReplyTone) {
   return (
     TONE_OPTIONS.find((option) => option.value === tone)?.label ?? "Playful"
-  );
-}
-
-export function ScreenshotPickerContent({
-  errorMessage,
-  onPickScreenshot,
-  selectedScreenshotUri,
-}: {
-  errorMessage?: string | null;
-  onPickScreenshot: () => void;
-  selectedScreenshotUri?: string | null;
-}) {
-  const hasImage = Boolean(selectedScreenshotUri?.trim());
-
-  return (
-    <View style={styles.uploadContent}>
-      <Pressable
-        accessibilityLabel={
-          hasImage ? "Change screenshot" : "Upload screenshot"
-        }
-        accessibilityRole="button"
-        onPress={onPickScreenshot}
-        style={({ pressed }) => [styles.uploadBox, pressed && styles.pressed]}
-      >
-        {hasImage ? (
-          <>
-            <Image
-              accessibilityIgnoresInvertColors
-              resizeMode="cover"
-              source={{ uri: selectedScreenshotUri ?? "" }}
-              style={styles.uploadImage}
-            />
-            <View style={styles.uploadOverlay}>
-              <Refresh color="#FFFFFF" size={18} />
-              <Text style={styles.uploadOverlayText}>Change screenshot</Text>
-            </View>
-          </>
-        ) : (
-          <View style={styles.uploadEmpty}>
-            <Text style={styles.uploadEmptyTitle}>
-              Press to upload screenshot
-            </Text>
-            <View style={styles.plusBox}>
-              <Text style={styles.plusText}>+</Text>
-            </View>
-          </View>
-        )}
-      </Pressable>
-      {errorMessage ? (
-        <Text style={styles.errorText}>{errorMessage}</Text>
-      ) : null}
-    </View>
   );
 }
 
@@ -1607,13 +1551,6 @@ const styles = StyleSheet.create({
   disabled: {
     opacity: 0.65,
   },
-  errorText: {
-    color: "#FF747D",
-    fontFamily: "ClashGroteskRegular",
-    fontSize: 14,
-    lineHeight: 18,
-    textAlign: "center",
-  },
   glowIconContainer: {
     borderRadius: 10,
     height: 34,
@@ -1867,23 +1804,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: "600",
   },
-  plusBox: {
-    alignItems: "center",
-    borderColor: "#FFFFFF",
-    borderRadius: 7,
-    borderWidth: 1,
-    height: 24,
-    justifyContent: "center",
-    width: 24,
-  },
-  plusText: {
-    color: "#FFFFFF",
-    fontSize: 20,
-    lineHeight: 22,
-  },
-  pressed: {
-    opacity: 0.86,
-  },
   recommendedBadge: {
     alignItems: "center",
     alignSelf: "flex-start",
@@ -1910,20 +1830,6 @@ const styles = StyleSheet.create({
   repliesControlsRow: {
     flexDirection: "row",
     gap: 10,
-  },
-  repliesLoadingCard: {
-    alignItems: "center",
-    backgroundColor: "#151515",
-    borderRadius: 14,
-    gap: 12,
-    minHeight: 160,
-    justifyContent: "center",
-  },
-  repliesLoadingText: {
-    color: "#D6D6DB",
-    fontFamily: "ClashGrotesk",
-    fontSize: 16,
-    fontWeight: "600",
   },
   replyCard: {
     backgroundColor: "#151515",
@@ -2012,58 +1918,6 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     fontFamily: "ClashGroteskRegular",
     fontSize: 13,
-  },
-  uploadBox: {
-    alignItems: "center",
-    alignSelf: "center",
-    aspectRatio: 0.68,
-    backgroundColor: "#171717",
-    borderColor: "#5D5D5D",
-    borderRadius: 20,
-    borderStyle: "dashed",
-    borderWidth: 1,
-    justifyContent: "center",
-    overflow: "hidden",
-    width: "72%",
-  },
-  uploadContent: {
-    alignItems: "center",
-    gap: 10,
-    width: "100%",
-  },
-  uploadEmpty: {
-    alignItems: "center",
-    gap: 20,
-    paddingHorizontal: 20,
-  },
-  uploadEmptyTitle: {
-    color: "#D8D8D8",
-    fontFamily: "ClashGrotesk",
-    fontSize: 17,
-    fontWeight: "600",
-    textAlign: "center",
-  },
-  uploadImage: {
-    height: "100%",
-    width: "100%",
-  },
-  uploadOverlay: {
-    alignItems: "center",
-    backgroundColor: "rgba(0,0,0,0.48)",
-    bottom: 0,
-    flexDirection: "row",
-    gap: 8,
-    justifyContent: "center",
-    left: 0,
-    paddingVertical: 14,
-    position: "absolute",
-    right: 0,
-  },
-  uploadOverlayText: {
-    color: "#FFFFFF",
-    fontFamily: "ClashGrotesk",
-    fontSize: 15,
-    fontWeight: "600",
   },
   vibeCard: {
     backgroundColor: COLORS.panelRaised,

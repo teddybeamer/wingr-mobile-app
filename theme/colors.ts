@@ -1,6 +1,6 @@
 // Values come from the "Wingr" Figma variables plus the raw fills the redesign
-// uses without a variable. The screens use Tailwind's neutral greys; the stone
-// palette (the earlier design) is kept only for anything not yet moved over.
+// uses without a variable. Greys are Tailwind's neutral scale; the accents are
+// Tailwind colours. Only tokens the app uses are listed.
 export const colors = {
   background: "#080808",
   primaryBlue: "#1970FD",
@@ -19,19 +19,6 @@ export const colors = {
   neutral900: "#171717",
   neutral950: "#0A0A0A",
 
-  stone50: "#FAFAF9",
-  stone100: "#F5F5F4",
-  stone200: "#E7E5E4",
-  stone300: "#D6D3D1",
-  stone400: "#A8A29E",
-  stone500: "#78716C",
-  stone600: "#57534E",
-  stone700: "#44403C",
-  stone800: "#292524",
-  stone900: "#1C1917",
-  stone950: "#0C0A09",
-
-  blue300: "#93C5FD",
   blue400: "#60A5FA",
   blue500: "#3B82F6",
   blue600: "#2563EB",
@@ -40,25 +27,18 @@ export const colors = {
 
   indigo50: "#EEF2FF",
   indigo100: "#E0E7FF",
-  indigo200: "#C7D2FE",
   indigo600: "#4F46E5",
   indigo700: "#4338CA",
   indigo900: "#312E81",
   indigo950: "#1E1B4B",
 
-  amber100: "#FEF3C7",
-  amber300: "#FCD34D",
   amber500: "#F59E0B",
   amber600: "#D97706",
-  amber700: "#B45309",
   amber900: "#78350F",
 
-  teal100: "#CCFBF1",
-  teal300: "#5EEAD4",
   teal400: "#2DD4BF",
   teal500: "#14B8A6",
   teal600: "#0D9488",
-  teal700: "#0F766E",
   teal900: "#134E4A",
 
   green200: "#BBF7D0",
@@ -66,10 +46,8 @@ export const colors = {
 
   red100: "#FEE2E2",
   red200: "#FECACA",
-  red300: "#FCA5A5",
   red400: "#F87171",
   red500: "#EF4444",
-  red700: "#B91C1C",
   red900: "#7F1D1D",
 } as const;
 

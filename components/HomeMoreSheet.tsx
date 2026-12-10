@@ -10,7 +10,6 @@ import {
 import * as Clipboard from "expo-clipboard";
 import { useEffect, useRef, useState } from "react";
 import { Alert, Linking, StyleSheet, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { deleteWingrAccount } from "../lib/account-deletion";
 import type { ConsentState } from "../lib/ai-consent";
 import { colors, fontFamilies, iconSizes, spacing, typography } from "../theme";
@@ -34,7 +33,6 @@ export function HomeMoreSheet({
   onAccountDeleted: () => Promise<void>;
   onRestorePurchases?: () => Promise<void>;
 }) {
-  const insets = useSafeAreaInsets();
   const { checkState, withdraw } = useAiConsent();
   // The row is always shown; it is dimmed while there is no consent to withdraw.
   // Consent itself is asked for when an AI feature is used.

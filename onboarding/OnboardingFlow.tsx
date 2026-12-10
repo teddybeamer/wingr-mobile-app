@@ -287,16 +287,6 @@ function OnboardingFlowContent({
     goToStep("testimonials", { replaceCurrent: true });
   };
 
-  console.log("[Wingr boot] OnboardingFlow render", {
-    currentIndex,
-    currentStepId: currentStep.id,
-    totalSteps,
-  });
-
-  useEffect(() => {
-    console.log("[Wingr boot] OnboardingFlow mounted");
-  }, []);
-
   return (
     <>
       <ScreenComponent

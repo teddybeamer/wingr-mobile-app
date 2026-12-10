@@ -77,16 +77,16 @@ WiNGR 1.0.0 (1) can still be installed.**
 | `ai-conversation-v2` | `functions/ai-conversation-v2`, `functions/_shared_v2/*` | compact: `replyable`, `vibeCheck`, `replies` | build 2 | `none` (WiNGR 1.0 temporarily: Gemini, `low`) |
 | `ai-opener` | `functions/ai-opener`, `functions/_shared_v2/analyze-opener.ts`, `opener.ts`, `opener-prompting.ts` | Start Conversation: `angle`, `openers` | v1.1 (redesign) | same as v2 |
 
-`ai-opener` (Start Conversation) takes one dating-profile screenshot and returns
-The Angle (`summary`, 3-6 `topics`, `yourMove`) with one opener per tone
+`ai-opener` (Openers) takes one screenshot or photo (a dating profile, or almost any
+picture someone posted) and returns The Angle (`summary`, 1-6 `topics`, `yourMove`) with one opener per tone
 (`kind: "starters"`), or one more opener in a chosen tone (`kind: "another"`,
 with up to six `previousOpeners`). It shares everything that decides who may
 send what (`_shared_v2/ai-request.ts`: authentication, consent before the body,
 Pro entitlement, the quota lease and settlement, error responses) and the pinned
 provider call (`requestStructuredResult` in `openrouter.ts`) with v2, uses the
-same secrets, and counts against the same quota. An unreadable image or a
-screenshot that is not a profile is a 422 `unusable_screenshot` with reason
-`unreadable_image` or `not_a_profile`, settled like an invalid chat screenshot.
+same secrets, and counts against the same quota. Only an unreadable image is
+refused: a 422 `unusable_screenshot` with reason `unreadable_image`, settled like an
+invalid chat screenshot.
 Deploy it with an explicit project ref, after the database migrations:
 
 ```sh

@@ -182,7 +182,7 @@ test("account deletion authentication preserves an invalid persisted session on 
     400,
     "refresh_token_not_found",
   );
-  const { authenticate, calls } = harness(invalidToken);
+  const { calls } = harness(invalidToken);
   // Recreate the same harness with recovery deliberately disabled for deletion.
   const deletionAuthentication = createRequestAuthentication(
     (() => ({

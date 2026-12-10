@@ -121,11 +121,6 @@ export function WelcomeScreen({ content, onNext }: OnboardingScreenProps) {
     titleTranslateX,
   ]);
 
-  console.log('[Wingr boot] WelcomeScreen render', {
-    hasBody: Boolean(content.body),
-    hasTitle: Boolean(content.title),
-  });
-
   const handleGetStarted = () => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     posthog.capture('onboarding_started');

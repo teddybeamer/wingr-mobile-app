@@ -7,7 +7,6 @@ import {
   SafeAreaProvider,
   initialWindowMetrics,
 } from "react-native-safe-area-context";
-import * as Clipboard from "expo-clipboard";
 import {
   Component,
   type ComponentType,
@@ -18,13 +17,6 @@ import {
   useState,
 } from "react";
 import {
-  AltArrowDown,
-  Bolt,
-  ChatRound,
-  Heart,
-  ShieldWarning,
-} from "@solar-icons/react-native/Linear";
-import {
   Alert,
   Platform,
   SafeAreaView,
@@ -34,7 +26,6 @@ import {
 } from "react-native";
 import type { ReplyTone } from "./types/wingr";
 import { OnboardingFlow } from "./onboarding/OnboardingFlow";
-import { BackButton } from "./components/BackButton";
 import { HomeMoreSheet } from "./components/HomeMoreSheet";
 import { type AppTab, TabBar, useTabBarSpace } from "./components/TabBar";
 import { useConversationFlow } from "./hooks/useConversationFlow";
@@ -80,8 +71,6 @@ import { HomeScreen } from "./screens/HomeScreen";
 import { RepliesScreen } from "./screens/RepliesScreen";
 import { ScreenshotChosenScreen } from "./screens/ScreenshotChosenScreen";
 
-const DEBUG_BOOT_PROBE = false;
-
 // Dev-only UI preview. The require is inside the __DEV__ guard so Metro drops
 // the whole ./dev folder from production bundles.
 const DevPreviewLauncher: ComponentType | null = __DEV__
@@ -91,8 +80,6 @@ const DevPreviewLauncher: ComponentType | null = __DEV__
 if (Platform.OS === "ios") {
   SplashScreen.preventAutoHideAsync().catch(() => {});
 }
-
-console.log("[Wingr boot] App module loaded");
 
 const FONTS = {
   display: "ClashDisplay",
@@ -242,8 +229,6 @@ function WingrApp({
   const [launchRevision, setLaunchRevision] = useState(0);
   const [onboardingInstance, setOnboardingInstance] = useState(0);
   const [isPaywallMoreVisible, setIsPaywallMoreVisible] = useState(false);
-  const [showDebugBootScreen, setShowDebugBootScreen] =
-    useState(DEBUG_BOOT_PROBE);
   const landingRevealVersionRef = useRef(0);
   const landingRevealPlayedRef = useRef(false);
   const [landingRevealToken, setLandingRevealToken] = useState<number | null>(
@@ -389,44 +374,7 @@ function WingrApp({
     };
   }, [launchRevision]);
 
-  console.log("[Wingr boot] App render", {
-    fontsLoaded,
-    screen,
-    showDebugBootScreen,
-  });
-
-  useEffect(() => {
-    console.log("[Wingr boot] App mounted");
-
-    if (!DEBUG_BOOT_PROBE) {
-      return;
-    }
-
-    const timeoutId = setTimeout(() => {
-      console.log("[Wingr boot] Hiding debug boot screen");
-      setShowDebugBootScreen(false);
-    }, 1500);
-
-    return () => clearTimeout(timeoutId);
-  }, []);
-
-  useEffect(() => {
-    console.log("[Wingr boot] Fonts loaded state changed", fontsLoaded);
-  }, [fontsLoaded]);
-
-  if (showDebugBootScreen) {
-    return (
-      <View style={styles.debugBootScreen}>
-        <Text style={styles.debugBootTitle}>Wingr loaded</Text>
-        <Text style={styles.debugBootBody}>
-          JS mounted. Waiting for app render...
-        </Text>
-      </View>
-    );
-  }
-
   if (!fontsLoaded) {
-    console.log("[Wingr boot] Waiting for fonts");
     return (
       <View style={styles.debugBootScreen}>
         <Text style={styles.debugBootTitle}>Wingr loaded</Text>
@@ -817,16 +765,7 @@ function WingrApp({
 }
 
 const styles = StyleSheet.create({
-  changeScreenshotGradientStroke: {
-    left: 0,
-    position: "absolute",
-    top: 0,
-  },
   safeArea: {
-    flex: 1,
-    backgroundColor: COLORS.background,
-  },
-  loadingScreen: {
     flex: 1,
     backgroundColor: COLORS.background,
   },
@@ -850,199 +789,5 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     lineHeight: 34,
     textAlign: "center",
-  },
-  logo: {
-    color: COLORS.blue,
-    fontFamily: FONTS.display,
-    fontSize: 24,
-    fontWeight: "700",
-    lineHeight: 30,
-    textAlign: "center",
-  },
-  heroImage: {
-    alignSelf: "center",
-    height: 405,
-    marginTop: 36,
-    width: "100%",
-  },
-  uploadSection: {
-    gap: 14,
-    marginTop: 14,
-  },
-  sectionTitle: {
-    color: COLORS.blue,
-    fontFamily: FONTS.display,
-    fontSize: 27,
-    fontWeight: "700",
-    lineHeight: 33,
-  },
-  uploadButton: {
-    alignItems: "center",
-    backgroundColor: COLORS.panel,
-    borderColor: COLORS.border,
-    borderRadius: 18,
-    borderStyle: "dashed",
-    borderWidth: 1,
-    height: 160,
-    justifyContent: "center",
-    overflow: "hidden",
-  },
-  uploadEmptyState: {
-    alignItems: "center",
-    gap: 16,
-    justifyContent: "center",
-  },
-  uploadText: {
-    color: COLORS.white,
-    fontFamily: FONTS.body,
-    fontSize: 18,
-    fontWeight: "600",
-    lineHeight: 24,
-    textAlign: "center",
-  },
-  uploadSubtext: {
-    color: COLORS.muted,
-    fontFamily: FONTS.body,
-    fontSize: 15,
-    fontWeight: "500",
-    lineHeight: 20,
-    marginTop: 2,
-    textAlign: "center",
-  },
-  plusButton: {
-    alignItems: "center",
-    borderColor: COLORS.white,
-    borderRadius: 7,
-    borderWidth: 1,
-    height: 21,
-    justifyContent: "center",
-    width: 21,
-  },
-  plusText: {
-    color: COLORS.white,
-    fontFamily: FONTS.body,
-    fontSize: 18,
-    fontWeight: "500",
-    lineHeight: 20,
-  },
-  selectedPreview: {
-    height: "100%",
-    justifyContent: "center",
-    width: "100%",
-  },
-  selectedImage: {
-    opacity: 0.44,
-  },
-  selectedOverlay: {
-    alignItems: "center",
-    backgroundColor: "rgba(0, 0, 0, 0.42)",
-    flex: 1,
-    justifyContent: "center",
-  },
-  vibeHeader: {
-    alignItems: "center",
-    flexDirection: "row",
-    justifyContent: "space-between",
-  },
-  backButton: {
-    alignItems: "center",
-    height: 36,
-    justifyContent: "center",
-    width: 36,
-  },
-  vibeCard: {
-    backgroundColor: COLORS.panelRaised,
-    borderRadius: 12,
-    gap: 0,
-    padding: 10,
-  },
-  vibeCardTitleRow: {
-    alignItems: "center",
-    flexDirection: "row",
-    gap: 12,
-    justifyContent: "space-between",
-    marginBottom: 4,
-  },
-  vibeCardTitle: {
-    color: COLORS.blue,
-    fontFamily: FONTS.display,
-    fontSize: 26,
-    fontWeight: "700",
-    lineHeight: 32,
-  },
-  vibeSummaryText: {
-    color: COLORS.white,
-    fontFamily: FONTS.body,
-    fontSize: 15,
-    fontWeight: "500",
-    lineHeight: 21,
-    marginBottom: 6,
-  },
-  repliesControlsRow: {
-    alignItems: "center",
-    flexDirection: "row",
-    gap: 12,
-    width: "100%",
-  },
-  toneSelector: {
-    alignItems: "center",
-    alignSelf: "flex-start",
-    borderColor: "#B7B7BE",
-    borderRadius: 999,
-    borderWidth: 1,
-    flexShrink: 0,
-    flexDirection: "row",
-    gap: 9,
-    height: 40,
-    justifyContent: "center",
-    paddingHorizontal: 22,
-    width: 190,
-  },
-  toneSelectorText: {
-    color: "#E5E5E5",
-    fontFamily: FONTS.bodyRegular,
-    fontSize: 13,
-    lineHeight: 17,
-    minWidth: 0,
-  },
-  replyCards: {
-    gap: 14,
-    width: "100%",
-  },
-  repliesLoadingCard: {
-    alignItems: "center",
-    backgroundColor: "#151515",
-    borderColor: "#2B2B2F",
-    borderRadius: 20,
-    borderWidth: 1,
-    gap: 12,
-    minHeight: 164,
-    justifyContent: "center",
-    padding: 20,
-    width: "100%",
-  },
-  repliesLoadingText: {
-    color: "#D6D6DB",
-    fontFamily: FONTS.body,
-    fontSize: 16,
-    fontWeight: "600",
-    lineHeight: 21,
-  },
-  newRepliesButton: {
-    alignItems: "center",
-    backgroundColor: "#454545",
-    borderRadius: 999,
-    flex: 1,
-    flexDirection: "row",
-    gap: 8,
-    height: 40,
-    justifyContent: "center",
-  },
-  newRepliesButtonText: {
-    color: COLORS.white,
-    fontFamily: FONTS.body,
-    fontSize: 16,
-    fontWeight: "600",
-    lineHeight: 20,
   },
 });

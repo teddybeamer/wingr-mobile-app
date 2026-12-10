@@ -85,13 +85,6 @@ export async function getOnboardingReplyResumeStep(
   }
 }
 
-export async function hasDisplayedOnboardingReply(
-  userId: string,
-  storage?: OnboardingProgressStorage,
-) {
-  return (await getOnboardingReplyResumeStep(userId, storage)) !== null;
-}
-
 export function markOnboardingReplyDisplayed(
   userId: string,
   storage?: OnboardingProgressStorage,

@@ -272,4 +272,3 @@ export function useOpenerFlow() {
     startersStatus,
   };
 }
-export type OpenerFlow = ReturnType<typeof useOpenerFlow>;
