@@ -18,8 +18,8 @@ import { useAiConsent } from "./AiConsentProvider";
 import { FloatingSheet } from "./FloatingSheet";
 
 const PRIVACY_URL = "https://trywingr.com/privacy";
-const TERMS_OF_SERVICE_URL =
-  "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/";
+// WiNGR's own Terms, which link to Apple's Standard EULA (the app licence).
+const TERMS_OF_SERVICE_URL = "https://trywingr.com/terms";
 const SUPPORT_EMAIL = "try.wingr.app@gmail.com";
 
 export function HomeMoreSheet({
