@@ -1,0 +1,119 @@
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import test from "node:test";
+import { ANALYTICS_EVENTS, sanitizeAnalyticsEvent } from "./analytics-guard";
+
+test("WiNGR's own events keep their codes and numbers", () => {
+  assert.deepEqual(
+    sanitizeAnalyticsEvent({
+      event: "screenshot_analysis_failed",
+      properties: {
+        $os: "iOS",
+        duration_ms: 4210,
+        error_code: "unusable_screenshot",
+        failure_reason: "unreadable_image",
+        flow: "pro",
+        http_status: 422,
+        output_contract: "vibe_reply_no_transcript_v1",
+      },
+    }),
+    {
+      event: "screenshot_analysis_failed",
+      properties: {
+        $os: "iOS",
+        duration_ms: 4210,
+        error_code: "unusable_screenshot",
+        failure_reason: "unreadable_image",
+        flow: "pro",
+        http_status: 422,
+        output_contract: "vibe_reply_no_transcript_v1",
+      },
+    },
+  );
+});
+
+test("content never leaves the device, even if a property carries it by mistake", () => {
+  const result = sanitizeAnalyticsEvent({
+    event: "reply_copied",
+    properties: {
+      tone: "Haha okay, but what did the dog think of it?",
+      reply: "Haha okay, but what did the dog think of it?",
+      screenshot: "data:image/jpeg;base64,/9j/4AAQSkZJRg",
+      context: "we matched yesterday",
+      error_code: "a".repeat(65),
+    },
+  });
+  assert.deepEqual(result, { event: "reply_copied", properties: {} });
+});
+
+test("taps, screens, exceptions and unknown events are dropped", () => {
+  for (const event of [
+    "$autocapture",
+    "$screen",
+    "$exception",
+    "$identify",
+    "something_new",
+  ]) {
+    assert.equal(
+      sanitizeAnalyticsEvent({ event, properties: { tone: "playful" } }),
+      null,
+    );
+  }
+  assert.equal(sanitizeAnalyticsEvent(null), null);
+});
+
+test("lifecycle events keep versions but not the opening link, and UI text is stripped", () => {
+  assert.deepEqual(
+    sanitizeAnalyticsEvent({
+      event: "Application Opened",
+      properties: {
+        $app_version: "1.1.0",
+        $el_text: "Get Replies",
+        $elements_chain: "Pressable:text=Get Replies",
+        build: "12",
+        url: "wingr://openers?photo=abc",
+        version: "1.1.0",
+      },
+    }),
+    {
+      event: "Application Opened",
+      properties: { $app_version: "1.1.0", build: "12", version: "1.1.0" },
+    },
+  );
+});
+
+// Every event name the app passes to PostHog must be allowed, or it would be
+// dropped silently.
+test("every event the app captures is in the allowlist", () => {
+  const root = join(__dirname, "..");
+  const files: string[] = [join(root, "App.tsx")];
+  const walk = (dir: string) => {
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) walk(path);
+      else if (/\.tsx?$/.test(name) && !name.includes(".test.")) files.push(path);
+    }
+  };
+  for (const dir of ["components", "hooks", "lib", "onboarding", "screens"]) {
+    walk(join(root, dir));
+  }
+  const captured = new Set<string>();
+  for (const file of files) {
+    const source = readFileSync(file, "utf8");
+    for (const call of source.matchAll(/capture\(\s*([^,)]*)/g)) {
+      for (const literal of call[1].matchAll(/["']([^"']+)["']/g)) {
+        captured.add(literal[1]);
+      }
+    }
+    for (const literal of source.matchAll(/copyEvent\s*=\s*["']([^"']+)["']/g)) {
+      captured.add(literal[1]);
+    }
+  }
+  assert.ok(captured.size >= 25, `only found ${captured.size} events`);
+  const allowed = new Set<string>(ANALYTICS_EVENTS);
+  assert.deepEqual(
+    [...captured].filter((name) => !allowed.has(name)),
+    [],
+  );
+});

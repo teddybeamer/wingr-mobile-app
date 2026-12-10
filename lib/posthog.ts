@@ -1,5 +1,6 @@
 import PostHog from "posthog-react-native";
 import Constants from "expo-constants";
+import { sanitizeAnalyticsEvent } from "./analytics-guard";
 
 // Configuration loaded from app.config.js extras via expo-constants.
 // Environment variables are read at build time in app.config.js.
@@ -33,7 +34,10 @@ if (__DEV__ && !isStagingDevelopment && !host) {
 export const posthog = new PostHog(projectToken || "placeholder_key", {
   host: host || undefined,
   disabled: !isPostHogConfigured,
+  // App opened/installed/updated: the basis for retention and active users.
   captureAppLifecycleEvents: true,
+  // Every event passes the allowlist first, so no content can leave the device.
+  before_send: sanitizeAnalyticsEvent,
   flushAt: 20,
   flushInterval: 10000,
   maxBatchSize: 100,

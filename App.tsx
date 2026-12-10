@@ -570,7 +570,9 @@ function WingrApp({
   return (
     <PostHogProvider
       client={posthog}
-      autocapture={{ captureTouches: true, propsToCapture: ["testID"] }}
+      // No tap recording and no screen tracking: only the events WiNGR sends
+      // itself and the app lifecycle events set up in lib/posthog.ts.
+      autocapture={{ captureScreens: false, captureTouches: false }}
     >
       <BootErrorBoundary>
         <SafeAreaView style={styles.safeArea}>
