@@ -76,6 +76,26 @@ export function hasProEntitlement(customerInfo: CustomerInfoLike) {
   );
 }
 
+// How much cheaper the monthly plan is than paying weekly for the same time
+// (52 weeks over 12 months), from the store prices the user actually sees.
+// Rounded down so it never overstates; null when there is no real saving, so
+// the paywall shows no badge rather than a wrong one.
+export function monthlySavingsPercent(
+  weeklyPrice: number | null | undefined,
+  monthlyPrice: number | null | undefined,
+) {
+  if (!weeklyPrice || !monthlyPrice || weeklyPrice <= 0 || monthlyPrice <= 0) {
+    return null;
+  }
+  const weeklyCostPerMonth = (weeklyPrice * 52) / 12;
+  // The small margin keeps exact values (for example 50 %) from rounding down
+  // because of floating point.
+  const percent = Math.floor(
+    (1 - monthlyPrice / weeklyCostPerMonth) * 100 + 1e-9,
+  );
+  return percent >= 1 ? percent : null;
+}
+
 export function getRevenueCatPackage<TPackage>(
   offering: OfferingLike<TPackage>,
   plan: RevenueCatPlan,

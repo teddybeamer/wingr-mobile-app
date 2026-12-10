@@ -4,6 +4,7 @@ import { posthog } from "../../lib/posthog";
 import {
   getRevenueCatPackage,
   isRevenueCatPurchaseCancelled,
+  monthlySavingsPercent,
   purchasePlanAndComplete,
   type RevenueCatPlan,
 } from "../../lib/revenuecat-core";
@@ -54,6 +55,10 @@ export function PaywallScreen(props: OnboardingScreenProps) {
     ? getRevenueCatPackage(offering, selectedPlan)
     : null;
   const busy = action !== "idle";
+  const savingsPercent = monthlySavingsPercent(
+    weeklyPackage?.product.price,
+    monthlyPackage?.product.price,
+  );
 
   const handlePurchase = async () => {
     if (!offering || !selectedPackage || actionInFlight.current) {
@@ -181,7 +186,9 @@ export function PaywallScreen(props: OnboardingScreenProps) {
                   ? "Loading…"
                   : "Unavailable"}
             </Text>
-            <Text style={styles.saveBadge}>Save 54%</Text>
+            {savingsPercent !== null ? (
+              <Text style={styles.saveBadge}>Save {savingsPercent}%</Text>
+            ) : null}
           </View>
         </Pressable>
       </View>
