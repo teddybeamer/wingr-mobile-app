@@ -460,7 +460,7 @@ function WingrApp({
         posthog.capture("paywall_restore_missing_entitlement");
         Alert.alert(
           "No active subscription",
-          "We could not find an active WiNGR Pro purchase to restore.",
+          "We could not find an active WiNGR Unlimited purchase to restore.",
         );
       }
     } catch {

@@ -83,7 +83,7 @@ export function PaywallScreen(props: OnboardingScreenProps) {
         });
         Alert.alert(
           "Subscription not active",
-          "Your purchase did not activate WiNGR Pro. Please try Restore Purchases or contact support.",
+          "Your purchase did not activate WiNGR Unlimited. Please try Restore Purchases or contact support.",
         );
       }
     } catch (failure) {
@@ -116,10 +116,6 @@ export function PaywallScreen(props: OnboardingScreenProps) {
             <View style={styles.footerDot} />
             <Text style={styles.footerText}>Cancel anytime</Text>
           </View>
-          <Text style={styles.fairUseText}>
-            Fair use applies: up to 200 AI generations per 24 hours across all
-            features.
-          </Text>
         </View>
       }
       headerRight={
@@ -209,13 +205,6 @@ const styles = StyleSheet.create({
   commitmentContent: {
     alignItems: "center",
     gap: 8,
-  },
-  fairUseText: {
-    color: "#A3A3A3",
-    fontFamily: "ClashGroteskRegular",
-    fontSize: 12,
-    lineHeight: 15,
-    textAlign: "center",
   },
   footerDot: {
     backgroundColor: "#D4D4D4",

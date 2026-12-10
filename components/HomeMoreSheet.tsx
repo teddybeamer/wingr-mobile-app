@@ -244,7 +244,7 @@ export function HomeMoreSheet({
             />
             {onRestorePurchases ? (
               <ActionButton
-                accessibilityHint="Restores an existing WiNGR Pro purchase"
+                accessibilityHint="Restores an existing WiNGR Unlimited purchase"
                 disabled={isRestoringPurchases}
                 label={
                   isRestoringPurchases
