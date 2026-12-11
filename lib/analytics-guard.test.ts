@@ -28,6 +28,7 @@ test("WiNGR's own events keep their codes and numbers", () => {
         flow: "pro",
         http_status: 422,
         output_contract: "vibe_reply_no_transcript_v1",
+        $geoip_disable: true,
       },
     },
   );
@@ -44,7 +45,10 @@ test("content never leaves the device, even if a property carries it by mistake"
       error_code: "a".repeat(65),
     },
   });
-  assert.deepEqual(result, { event: "reply_copied", properties: {} });
+  assert.deepEqual(result, {
+    event: "reply_copied",
+    properties: { $geoip_disable: true },
+  });
 });
 
 test("taps, screens, exceptions and unknown events are dropped", () => {
@@ -78,7 +82,12 @@ test("lifecycle events keep versions but not the opening link, and UI text is st
     }),
     {
       event: "Application Opened",
-      properties: { $app_version: "1.1.0", build: "12", version: "1.1.0" },
+      properties: {
+        $app_version: "1.1.0",
+        build: "12",
+        version: "1.1.0",
+        $geoip_disable: true,
+      },
     },
   );
 });
@@ -116,4 +125,11 @@ test("every event the app captures is in the allowlist", () => {
     [...captured].filter((name) => !allowed.has(name)),
     [],
   );
+});
+
+test("every event asks PostHog not to look up a location", () => {
+  for (const event of ["reply_copied", "Application Opened"]) {
+    const sanitized = sanitizeAnalyticsEvent({ event, properties: { $geoip_disable: false } });
+    assert.equal(sanitized?.properties?.$geoip_disable, true);
+  }
 });

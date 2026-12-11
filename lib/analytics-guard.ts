@@ -111,5 +111,9 @@ export function sanitizeAnalyticsEvent<T extends AnalyticsEvent>(
       properties[key] = value;
     }
   }
+  // No location: PostHog must not look up a country or city from the IP
+  // address. Storing the IP itself is switched off in the PostHog project
+  // ("Discard client IP data").
+  properties.$geoip_disable = true;
   return { ...event, properties };
 }
