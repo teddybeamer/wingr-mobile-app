@@ -116,6 +116,9 @@ export function PaywallScreen(props: OnboardingScreenProps) {
             <View style={styles.footerDot} />
             <Text style={styles.footerText}>Cancel anytime</Text>
           </View>
+          <Text style={styles.fairUseText}>
+            Fair use: up to 300 AI generations per 24 hours.
+          </Text>
         </View>
       }
       headerRight={
@@ -205,6 +208,13 @@ const styles = StyleSheet.create({
   commitmentContent: {
     alignItems: "center",
     gap: 8,
+  },
+  fairUseText: {
+    color: "#A3A3A3",
+    fontFamily: "ClashGroteskRegular",
+    fontSize: 12,
+    lineHeight: 15,
+    textAlign: "center",
   },
   footerDot: {
     backgroundColor: "#D4D4D4",

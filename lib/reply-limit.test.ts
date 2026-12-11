@@ -42,3 +42,16 @@ test("other errors keep their original message and retry action", () => {
     title: "Something went wrong", message: "Provider unavailable", primaryLabel: "Try again", dismiss: false,
   });
 });
+
+test("the paywall discloses the same fair use limit that the database enforces", async () => {
+  const { readdirSync, readFileSync } = await import("node:fs");
+  const latest = readdirSync("supabase/migrations")
+    .filter((name) => readFileSync(`supabase/migrations/${name}`, "utf8").includes("function public.reserve_ai_generation"))
+    .sort()
+    .at(-1)!;
+  const migration = readFileSync(`supabase/migrations/${latest}`, "utf8");
+  const paywall = readFileSync("onboarding/screens/PaywallScreen.tsx", "utf8").replace(/\s+/g, " ");
+  assert.match(migration, /requested_limit := 300;/);
+  assert.match(migration, /requested_window := interval '24 hours';/);
+  assert.match(paywall, /Fair use: up to 300 AI generations per 24 hours\./);
+});

@@ -14,7 +14,7 @@ export function getReplyErrorPresentation(error: {
     };
   }
   const retryAt = parseRetryAt(error.retryAt);
-  // Use is unlimited; this is the fair use guard (200 generations per 24 hours).
+  // Use is unlimited; this is the fair use guard (300 generations per 24 hours).
   let message = "You’ve used WiNGR a lot today. Please check back later.";
   if (retryAt) {
     const date = new Date(Math.ceil(Date.parse(retryAt) / 60_000) * 60_000);

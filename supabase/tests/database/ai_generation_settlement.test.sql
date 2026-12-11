@@ -246,28 +246,28 @@ select is(
 );
 
 -- ---------------------------------------------------------------------------
--- The fair use limit (200 per rolling 24 hours, any plan) can never be exceeded
+-- The fair use limit (300 per rolling 24 hours, any plan) can never be exceeded
 -- ---------------------------------------------------------------------------
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000603', true);
 insert into public.ai_generation_attempts (user_id, attempted_at)
-select auth.uid(), now() - interval '1 hour' from generate_series(1, 199);
+select auth.uid(), now() - interval '1 hour' from generate_series(1, 299);
 with reserved as (select public.reserve_ai_generation('monthly') as value)
 insert into settle_state (name, lease_id)
-select 'fair-use-199', (value->>'leaseId')::uuid from reserved;
+select 'fair-use-299', (value->>'leaseId')::uuid from reserved;
 select ok(
-  exists (select 1 from settle_state where name = 'fair-use-199'),
-  'attempt 200 within 24 hours is allowed'
+  exists (select 1 from settle_state where name = 'fair-use-299'),
+  'attempt 300 within 24 hours is allowed'
 );
-select public.settle_ai_generation((select lease_id from settle_state where name = 'fair-use-199'), 'success');
+select public.settle_ai_generation((select lease_id from settle_state where name = 'fair-use-299'), 'success');
 select is(
   (select count(*) from public.ai_generation_attempts where user_id = auth.uid()),
-  200::bigint,
-  'the 200th attempt is recorded'
+  300::bigint,
+  'the 300th attempt is recorded'
 );
 select is(
   public.reserve_ai_generation('monthly')->>'status',
   'usage_limit',
-  'attempt 201 within 24 hours is rejected'
+  'attempt 301 within 24 hours is rejected'
 );
 select ok(
   (public.reserve_ai_generation('monthly')->>'retryAt') is not null,
@@ -282,11 +282,11 @@ select is(
 -- The Weekly plan has the same guard.
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000604', true);
 insert into public.ai_generation_attempts (user_id, attempted_at)
-select auth.uid(), now() - interval '1 hour' from generate_series(1, 200);
+select auth.uid(), now() - interval '1 hour' from generate_series(1, 300);
 select is(
   public.reserve_ai_generation('weekly')->>'status',
   'usage_limit',
-  'the Weekly plan has the same 200 per 24 hours guard'
+  'the Weekly plan has the same 300 per 24 hours guard'
 );
 
 -- Older attempts do not count: the former plan limits are gone.
@@ -302,14 +302,14 @@ select is(
 -- A fifth invalid screenshot at the boundary cannot push past the limit.
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000605', true);
 insert into public.ai_generation_attempts (user_id, attempted_at)
-select auth.uid(), now() - interval '1 hour' from generate_series(1, 199);
+select auth.uid(), now() - interval '1 hour' from generate_series(1, 299);
 insert into public.ai_invalid_screenshot_counters (user_id, pending, window_started_at)
 values (auth.uid(), 4, now());
 with reserved as (select public.reserve_ai_generation('monthly') as value)
 select public.settle_ai_generation((value->>'leaseId')::uuid, 'invalid_screenshot') from reserved;
 select is(
   (select count(*) from public.ai_generation_attempts where user_id = auth.uid()),
-  200::bigint,
+  300::bigint,
   'the charge for a fifth invalid screenshot stops exactly at the limit'
 );
 
