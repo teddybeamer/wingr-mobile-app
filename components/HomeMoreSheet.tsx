@@ -9,13 +9,15 @@ import {
 } from "@solar-icons/react-native/Linear";
 import * as Clipboard from "expo-clipboard";
 import { useEffect, useRef, useState } from "react";
-import { Alert, Linking, StyleSheet, Text, View } from "react-native";
+import { Alert, Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { deleteWingrAccount } from "../lib/account-deletion";
+import { analyticsPreference } from "../lib/analytics-preference";
 import type { ConsentState } from "../lib/ai-consent";
 import { colors, fontFamilies, iconSizes, spacing, typography } from "../theme";
 import { ActionButton } from "./ActionButton";
 import { useAiConsent } from "./AiConsentProvider";
 import { FloatingSheet } from "./FloatingSheet";
+import { SettingsSwitch } from "./SettingsSwitch";
 
 const PRIVACY_URL = "https://trywingr.com/privacy";
 // WiNGR's own Terms, which link to Apple's Standard EULA (the app licence).
@@ -43,6 +45,9 @@ export function HomeMoreSheet({
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
   const [isRestoringPurchases, setIsRestoringPurchases] = useState(false);
   const restoreInFlight = useRef(false);
+  const [shareUsageData, setShareUsageData] = useState(() =>
+    analyticsPreference.isEnabledNow(),
+  );
 
   useEffect(() => {
     if (!visible) return;
@@ -50,10 +55,23 @@ export function HomeMoreSheet({
     void checkState().then((state) => {
       if (!cancelled) setConsentState(state);
     });
+    void analyticsPreference.isEnabled().then((enabled) => {
+      if (!cancelled) setShareUsageData(enabled);
+    });
     return () => {
       cancelled = true;
     };
   }, [checkState, visible]);
+
+  const toggleShareUsageData = () => {
+    if (!visible) return;
+    const next = !shareUsageData;
+    setShareUsageData(next);
+    void analyticsPreference.setEnabled(next).catch(() => {
+      setShareUsageData(!next);
+      Alert.alert("Couldn’t change this setting", "Please try again shortly.");
+    });
+  };
 
   const confirmWithdrawAiConsent = () => {
     if (!visible) return;
@@ -293,6 +311,22 @@ export function HomeMoreSheet({
             variant="danger"
           />
         </View>
+
+        <Pressable
+          accessibilityHint="Shares anonymous usage data with WiNGR, never your screenshots or messages"
+          accessibilityLabel="Share Usage Data"
+          accessibilityRole="switch"
+          accessibilityState={{ checked: shareUsageData }}
+          hitSlop={{ bottom: spacing.xs, top: spacing.xs }}
+          onPress={toggleShareUsageData}
+          style={styles.toggleRow}
+        >
+          <View style={styles.toggleCopy}>
+            <Text style={styles.toggleTitle}>Share Usage Data</Text>
+            <Text style={styles.ideaBody}>Help us improve WiNGR</Text>
+          </View>
+          <SettingsSwitch value={shareUsageData} />
+        </Pressable>
       </View>
     </FloatingSheet>
   );
@@ -316,6 +350,19 @@ const styles = StyleSheet.create({
   ideaCopy: { gap: 2 },
   ideaSection: { gap: spacing.md },
   section: { gap: spacing.xs, width: "100%" },
+  // Figma 7104:387: title and subtitle on the left, the switch on the right.
+  toggleCopy: { flexShrink: 1, gap: 2 },
+  toggleRow: {
+    alignItems: "center",
+    flexDirection: "row",
+    gap: spacing.lg,
+    justifyContent: "space-between",
+    width: "100%",
+  },
+  toggleTitle: {
+    ...typography.titleSemibold16,
+    color: colors.neutral200,
+  },
   sectionTitle: {
     ...typography.titleSemibold16,
     color: colors.neutral300,
