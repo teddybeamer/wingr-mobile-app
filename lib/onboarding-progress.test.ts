@@ -3,7 +3,6 @@ import test from "node:test";
 import {
   clearOnboardingCompletion,
   getOnboardingReplyResumeStep,
-  hasDisplayedOnboardingReply,
   hasCompletedOnboarding,
   markOnboardingClaimRecovered,
   markOnboardingCompleted,
@@ -31,14 +30,17 @@ function storageWith(value: string | null = null) {
 
 test("onboarding reply progress is absent until a displayed reply is marked for that user", async () => {
   const { storage, values } = storageWith();
-  assert.equal(await hasDisplayedOnboardingReply("user-a", storage), false);
+  assert.equal(await getOnboardingReplyResumeStep("user-a", storage), null);
   await markOnboardingReplyDisplayed("user-a", storage);
   assert.deepEqual(JSON.parse(values.get(ONBOARDING_REPLY_DISPLAYED_KEY)!), {
     resumeStep: "testimonials",
     userId: "user-a",
   });
-  assert.equal(await hasDisplayedOnboardingReply("user-a", storage), true);
-  assert.equal(await hasDisplayedOnboardingReply("user-b", storage), false);
+  assert.equal(
+    await getOnboardingReplyResumeStep("user-a", storage),
+    "testimonials",
+  );
+  assert.equal(await getOnboardingReplyResumeStep("user-b", storage), null);
 });
 
 test("recovered claims persist the Testimonials checkpoint while legacy markers remain compatible", async () => {
@@ -99,18 +101,18 @@ test("account cleanup removes the onboarding marker", async () => {
 
 test("only the expected marker resumes the onboarding reply step", async () => {
   assert.equal(
-    await hasDisplayedOnboardingReply(
+    await getOnboardingReplyResumeStep(
       "user-a",
       storageWith(JSON.stringify({ userId: "user-b" })).storage,
     ),
-    false,
+    null,
   );
   assert.equal(
-    await hasDisplayedOnboardingReply(
+    await getOnboardingReplyResumeStep(
       "user-a",
       storageWith(JSON.stringify({ userId: "user-a" })).storage,
     ),
-    true,
+    "testimonials",
   );
 });
 

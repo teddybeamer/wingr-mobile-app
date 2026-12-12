@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   createRevenueCatIdentityCoordinator,
   isRevenueCatPurchaseCancelled,
+  monthlySavingsPercent,
   purchasePlanAndComplete,
   restoreAndComplete,
   selectRevenueCatApiKey,
@@ -183,3 +184,20 @@ for (const pro of [true, false]) {
     assert.equal(completed, pro ? 1 : 0);
   });
 }
+
+test("the monthly saving comes from the real prices and never overstates", () => {
+  // 4.99/week is 21.62 a month; 9.99 a month saves 53.8 %, shown as 53 %.
+  assert.equal(monthlySavingsPercent(4.99, 9.99), 53);
+  // Exactly half of the weekly cost per month (12 a month) is 50 %, not 49 %.
+  assert.equal(monthlySavingsPercent(6, 13), 50);
+  // Another storefront, same rule: 49 kr/week, 99 kr/month.
+  assert.equal(monthlySavingsPercent(49, 99), 53);
+});
+
+test("no saving badge without a real saving or without both prices", () => {
+  assert.equal(monthlySavingsPercent(4.99, 21.62), null);
+  assert.equal(monthlySavingsPercent(4.99, 30), null);
+  assert.equal(monthlySavingsPercent(undefined, 9.99), null);
+  assert.equal(monthlySavingsPercent(4.99, null), null);
+  assert.equal(monthlySavingsPercent(0, 9.99), null);
+});

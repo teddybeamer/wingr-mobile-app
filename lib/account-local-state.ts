@@ -3,6 +3,7 @@ import {
   clearOnboardingCompletion,
   clearOnboardingReplyProgress,
 } from "./onboarding-progress";
+import { PostHogPersistedProperty } from "posthog-react-native";
 import { posthog } from "./posthog";
 import { clearRevenueCatIdentity } from "./revenuecat";
 import { clearSupabaseAuthSession } from "./supabase-auth";
@@ -17,5 +18,7 @@ export async function clearAccountLocalState() {
   await clearAiConsentCache();
   await clearOnboardingCompletion();
   // This intentionally runs after server-side account deletion has succeeded.
-  posthog.reset();
+  // Every PostHog identifier is reset (the SDK keeps its device ID by default),
+  // but the user's "Share Usage Data" choice is a device setting and stays.
+  posthog.reset([PostHogPersistedProperty.OptedOut]);
 }

@@ -1,7 +1,8 @@
 import {
-  AI_CONSENT_RECIPIENTS_KEY,
-  AI_CONSENT_VERSION,
+  consentRecipientsKey,
   ConsentVerificationError,
+  isKnownConsentVersion,
+  requiredConsentVersion,
   type ConsentStore,
   type ConsentVerifier,
 } from "./ai-consent.ts";
@@ -42,10 +43,10 @@ function isUuid(value: string) {
 // Reads, records or withdraws the caller's AI consent.
 //
 // The user id always comes from the verified token, never from the body. On
-// "accept" the client states which version and recipients it showed; they are
-// only compared with the server's current configuration (a mismatch, for
-// example an outdated app, is refused) and the values that are stored are the
-// server's own. The database stamps the time.
+// "accept" the client states which version and recipients it showed. They must
+// match a text the server knows (anything else is refused), and that version is
+// what is stored, so the record says what the user really agreed to. "status"
+// answers for the text the calling app shows. The database stamps the time.
 export async function handleAiConsentRequest(
   request: Request,
   { getVerifiedUserId, store, verifier }: AiConsentHandlerOptions = {},
@@ -78,7 +79,10 @@ export async function handleAiConsentRequest(
 
   try {
     if (action === "status") {
-      const granted = await verifier.hasConsent(`Bearer ${accessToken}`);
+      const granted = await verifier.hasConsent(
+        `Bearer ${accessToken}`,
+        requiredConsentVersion(request),
+      );
       return json({ granted });
     }
 
@@ -96,11 +100,11 @@ export async function handleAiConsentRequest(
         ? recipients.join(", ")
         : null;
       if (
-        version !== AI_CONSENT_VERSION ||
-        shownRecipients !== AI_CONSENT_RECIPIENTS_KEY
+        !isKnownConsentVersion(version) ||
+        shownRecipients !== consentRecipientsKey(version)
       )
         return failure("consent_version_mismatch");
-      await store.grant(authenticatedUserId);
+      await store.grant(authenticatedUserId, version);
       return json({ granted: true });
     }
   } catch (caught) {

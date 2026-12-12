@@ -14,6 +14,10 @@ import {
   type ViewStyle,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useWidthOverride } from "../hooks/useResponsive";
+
+// Gap between a floating sheet and the screen edges (Figma: 4 px).
+const FLOATING_INSET = 4;
 
 export function BottomSheet({
   children,
@@ -24,6 +28,10 @@ export function BottomSheet({
   titleColor = "#F5F5F5",
   showHandle = true,
   showCloseButton = false,
+  hideTitle = false,
+  floating = false,
+  frameStyle,
+  handleStyle,
   panelStyle,
   bottomPadding = 34,
 }: {
@@ -35,10 +43,21 @@ export function BottomSheet({
   titleColor?: string;
   showHandle?: boolean;
   showCloseButton?: boolean;
+  // The title is not drawn but stays the sheet's accessibility label.
+  hideTitle?: boolean;
+  // Floats FLOATING_INSET px from the sides and bottom of the screen instead of
+  // sitting flush against them. Give panelStyle the rounding for all corners.
+  floating?: boolean;
+  // The sheet's visible frame (background, stroke, rounding, overflow hidden).
+  // Unlike panelStyle it does not scroll with the content, so a sheet taller
+  // than the screen keeps its rounded, stroked outline.
+  frameStyle?: StyleProp<ViewStyle>;
+  handleStyle?: StyleProp<ViewStyle>;
   panelStyle?: StyleProp<ViewStyle>;
   bottomPadding?: number;
 }) {
   const { height: windowHeight } = useWindowDimensions();
+  const previewWidth = useWidthOverride();
   const insets = useSafeAreaInsets();
   const [isPresented, setIsPresented] = useState(visible);
   const isPresentedRef = useRef(visible);
@@ -130,7 +149,13 @@ export function BottomSheet({
     >
       <Animated.View
         pointerEvents={visible ? "auto" : "none"}
-        style={[styles.backdrop, { opacity: backdropOpacity }]}
+        style={[
+          styles.backdrop,
+          // Dev preview only: the sheet layer is as wide as the preview frame and
+          // sits in its left side, so the frame's edges can be judged.
+          previewWidth !== null && { width: previewWidth },
+          { opacity: backdropOpacity },
+        ]}
       >
         <Pressable
           accessibilityLabel={`Close ${title} sheet`}
@@ -139,14 +164,22 @@ export function BottomSheet({
           style={StyleSheet.absoluteFill}
         />
         <Animated.View
+          accessibilityLabel={hideTitle ? title : undefined}
           accessibilityViewIsModal
           onAccessibilityEscape={onClose}
           style={[
             styles.panelAnimation,
+            floating && {
+              marginBottom: FLOATING_INSET,
+              marginHorizontal: FLOATING_INSET,
+              width: "auto",
+            },
             {
-              maxHeight: windowHeight - insets.top,
+              maxHeight:
+                windowHeight - insets.top - (floating ? FLOATING_INSET : 0),
               transform: [{ translateY: sheetTranslateY }],
             },
+            frameStyle,
           ]}
         >
           <ScrollView
@@ -156,10 +189,16 @@ export function BottomSheet({
             contentContainerStyle={[
               styles.panel,
               panelStyle,
-              { paddingBottom: Math.max(bottomPadding, insets.bottom) },
+              {
+                // A floating sheet ends above the home indicator's area, so the
+                // content is not pushed up by the bottom inset.
+                paddingBottom: floating
+                  ? bottomPadding
+                  : Math.max(bottomPadding, insets.bottom),
+              },
             ]}
           >
-            {showHandle ? <View style={styles.handle} /> : null}
+            {showHandle ? <View style={[styles.handle, handleStyle]} /> : null}
             {showCloseButton ? (
               <Pressable
                 accessibilityLabel={`Close ${title} sheet`}
@@ -171,16 +210,18 @@ export function BottomSheet({
                 <Text style={styles.closeButtonText}>×</Text>
               </Pressable>
             ) : null}
-            <Text
-              accessibilityRole="header"
-              style={[
-                styles.title,
-                showCloseButton && styles.titleWithClose,
-                { color: titleColor },
-              ]}
-            >
-              {title}
-            </Text>
+            {hideTitle ? null : (
+              <Text
+                accessibilityRole="header"
+                style={[
+                  styles.title,
+                  showCloseButton && styles.titleWithClose,
+                  { color: titleColor },
+                ]}
+              >
+                {title}
+              </Text>
+            )}
             {children}
           </ScrollView>
         </Animated.View>

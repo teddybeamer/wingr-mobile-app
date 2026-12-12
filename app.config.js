@@ -2,7 +2,7 @@ export default {
   expo: {
     name: 'WiNGR',
     slug: 'wingr-mobile-app',
-    version: '1.0.0',
+    version: '1.1.0',
     orientation: 'portrait',
     icon: './assets/icon.png',
     userInterfaceStyle: 'dark',
@@ -33,13 +33,17 @@ export default {
         'expo-image-picker',
         {
           photosPermission:
-            'WiNGR needs access to your photos so you can upload text screenshots.',
+            'WiNGR needs access to your photos so you can upload screenshots and photos.',
           cameraPermission: false,
           microphonePermission: false,
         },
       ],
       'expo-font',
       'expo-secure-store',
+      'expo-status-bar',
+      // iOS 27 (Xcode 27) requires the UIKit scene lifecycle. SDK 57 opts in
+      // here; SDK 58 and newer include it by default, so this can go then.
+      ['expo-build-properties', { ios: { enableSceneSupport: true } }],
       './plugins/withWingrSplashBackground',
       './plugins/withWingrDeviceCheck',
       './plugins/withWingrIosDeploymentTarget',
@@ -47,7 +51,7 @@ export default {
         'expo-splash-screen',
         {
           ios: {
-            backgroundColor: '#1970FD',
+            backgroundColor: '#080808',
           },
         },
       ],

@@ -9,7 +9,6 @@ import Purchases, {
 import { getSupabaseRequestAuthentication } from "./supabase-auth";
 import {
   createRevenueCatIdentityCoordinator,
-  hasProEntitlement,
   selectRevenueCatApiKey,
 } from "./revenuecat-core";
 
@@ -128,10 +127,6 @@ async function requireRevenueCat() {
 export async function getRevenueCatCustomerInfo(): Promise<CustomerInfo> {
   await requireRevenueCat();
   return Purchases.getCustomerInfo();
-}
-
-export async function isProActive() {
-  return hasProEntitlement(await getRevenueCatCustomerInfo());
 }
 
 export async function getRevenueCatOfferings(): Promise<PurchasesOfferings> {

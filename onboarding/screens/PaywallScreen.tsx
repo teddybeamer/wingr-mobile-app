@@ -4,6 +4,7 @@ import { posthog } from "../../lib/posthog";
 import {
   getRevenueCatPackage,
   isRevenueCatPurchaseCancelled,
+  monthlySavingsPercent,
   purchasePlanAndComplete,
   type RevenueCatPlan,
 } from "../../lib/revenuecat-core";
@@ -54,6 +55,10 @@ export function PaywallScreen(props: OnboardingScreenProps) {
     ? getRevenueCatPackage(offering, selectedPlan)
     : null;
   const busy = action !== "idle";
+  const savingsPercent = monthlySavingsPercent(
+    weeklyPackage?.product.price,
+    monthlyPackage?.product.price,
+  );
 
   const handlePurchase = async () => {
     if (!offering || !selectedPackage || actionInFlight.current) {
@@ -78,7 +83,7 @@ export function PaywallScreen(props: OnboardingScreenProps) {
         });
         Alert.alert(
           "Subscription not active",
-          "Your purchase did not activate WiNGR Pro. Please try Restore Purchases or contact support.",
+          "Your purchase did not activate WiNGR Unlimited. Please try Restore Purchases or contact support.",
         );
       }
     } catch (failure) {
@@ -111,6 +116,9 @@ export function PaywallScreen(props: OnboardingScreenProps) {
             <View style={styles.footerDot} />
             <Text style={styles.footerText}>Cancel anytime</Text>
           </View>
+          <Text style={styles.fairUseText}>
+            Fair use: up to 300 AI generations per 24 hours.
+          </Text>
         </View>
       }
       headerRight={
@@ -141,9 +149,6 @@ export function PaywallScreen(props: OnboardingScreenProps) {
         >
           <View style={styles.planCopy}>
             <Text style={styles.planName}>Weekly Plan</Text>
-            <Text style={styles.planAllowance}>
-              125 replies + vibechecks
-            </Text>
           </View>
           <View style={styles.priceCopy}>
             <Text style={styles.price}>
@@ -171,9 +176,6 @@ export function PaywallScreen(props: OnboardingScreenProps) {
         >
           <View style={styles.planCopy}>
             <Text style={styles.planName}>Monthly Plan</Text>
-            <Text style={styles.planAllowance}>
-              500 replies + vibechecks
-            </Text>
           </View>
           <View style={styles.priceCopy}>
             <Text style={styles.price}>
@@ -183,7 +185,9 @@ export function PaywallScreen(props: OnboardingScreenProps) {
                   ? "Loading…"
                   : "Unavailable"}
             </Text>
-            <Text style={styles.saveBadge}>Save 54%</Text>
+            {savingsPercent !== null ? (
+              <Text style={styles.saveBadge}>Save {savingsPercent}%</Text>
+            ) : null}
           </View>
         </Pressable>
       </View>
@@ -203,6 +207,14 @@ const styles = StyleSheet.create({
   },
   commitmentContent: {
     alignItems: "center",
+    gap: 8,
+  },
+  fairUseText: {
+    color: "#A3A3A3",
+    fontFamily: "ClashGroteskRegular",
+    fontSize: 12,
+    lineHeight: 15,
+    textAlign: "center",
   },
   footerDot: {
     backgroundColor: "#D4D4D4",
@@ -232,13 +244,6 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingHorizontal: 30,
     paddingVertical: 16,
-  },
-  planAllowance: {
-    color: "#D4D4D4",
-    fontFamily: "ClashGrotesk",
-    fontSize: 14,
-    fontWeight: "500",
-    lineHeight: 17,
   },
   planCopy: {
     flex: 1,

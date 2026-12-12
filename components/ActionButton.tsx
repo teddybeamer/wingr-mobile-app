@@ -1,0 +1,94 @@
+import type { ReactNode } from "react";
+import { StyleSheet, Text, TouchableOpacity } from "react-native";
+
+import { colors, radii, spacing, typography } from "../theme";
+
+// Full-width button from the redesign: 12 px padding, 12 px radius, 6 px gap
+// between label and icon. The height is fixed by padding and a 44 px minimum,
+// so it does not change with screen width.
+export function ActionButton({
+  accessibilityHint,
+  accessibilityLabel,
+  disabled = false,
+  label,
+  leading,
+  onPress,
+  size = "default",
+  trailing,
+  variant,
+}: {
+  accessibilityHint?: string;
+  accessibilityLabel?: string;
+  disabled?: boolean;
+  label: string;
+  leading?: ReactNode;
+  onPress: () => void;
+  // "compact" is the 14 px label used inside the dialogs.
+  size?: "compact" | "default";
+  trailing?: ReactNode;
+  variant: "primary" | "secondary" | "danger";
+}) {
+  const isPrimary = variant === "primary";
+  const isDanger = variant === "danger";
+
+  return (
+    <TouchableOpacity
+      accessibilityHint={accessibilityHint}
+      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      activeOpacity={0.85}
+      disabled={disabled}
+      onPress={onPress}
+      style={[
+        styles.button,
+        isPrimary
+          ? styles.primary
+          : isDanger
+            ? styles.danger
+            : styles.secondary,
+        disabled && styles.disabled,
+      ]}
+    >
+      {leading}
+      <Text
+        maxFontSizeMultiplier={1.2}
+        numberOfLines={1}
+        style={[
+          styles.label,
+          size === "compact" && styles.labelCompact,
+          isPrimary
+            ? styles.labelPrimary
+            : isDanger
+              ? styles.labelDanger
+              : styles.labelSecondary,
+        ]}
+      >
+        {label}
+      </Text>
+      {trailing}
+    </TouchableOpacity>
+  );
+}
+
+const styles = StyleSheet.create({
+  button: {
+    alignItems: "center",
+    borderRadius: radii.sm,
+    flexDirection: "row",
+    gap: spacing.xs,
+    justifyContent: "center",
+    minHeight: 44,
+    padding: spacing.lg,
+    width: "100%",
+  },
+  danger: { backgroundColor: colors.red900 },
+  disabled: { opacity: 0.6 },
+  label: { ...typography.titleSemibold16, flexShrink: 1 },
+  labelCompact: { ...typography.buttonLabel14 },
+  labelDanger: { color: colors.red100 },
+  labelPrimary: { color: colors.neutral50 },
+  labelSecondary: { color: colors.neutral200 },
+  primary: { backgroundColor: colors.primaryBlue },
+  secondary: { backgroundColor: colors.neutral700 },
+});

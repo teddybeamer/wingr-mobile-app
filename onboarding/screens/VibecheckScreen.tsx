@@ -64,7 +64,7 @@ export function VibecheckScreen(props: OnboardingScreenProps) {
           }
           primaryLabel={
             devicePreviewUsed
-              ? "Continue to WiNGR Pro"
+              ? "Continue to WiNGR Unlimited"
               : canSkipResults
                 ? "Choose another screenshot"
                 : "Retry"

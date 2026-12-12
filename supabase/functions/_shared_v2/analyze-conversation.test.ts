@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { AI_CONSENT_VERSION } from "../_shared/ai-consent.ts";
 import { consentGranted } from "../_shared/test-fixtures.ts";
 import {
   handleConversationRequest as handleConversationRequestCore,
@@ -7,7 +8,6 @@ import {
   type ConversationHandlerOptions,
 } from "./analyze-conversation.ts";
 import { ConversationError } from "./conversation.ts";
-import { DEEPSEEK_MODEL } from "./openrouter.ts";
 import {
   createRevenueCatEntitlementVerifier,
   RevenueCatVerificationError,
@@ -103,13 +103,13 @@ const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
 const request = (body: unknown = input) =>
   new Request("http://localhost/ai-conversation", {
     method: "POST",
-    headers: { authorization: "Bearer signed-user" },
+    headers: { authorization: "Bearer signed-user", "x-wingr-ai-consent-version": AI_CONSENT_VERSION },
     body: JSON.stringify(body),
   });
 const requestForUser = (user: string, body: unknown = input) =>
   new Request("http://localhost/ai-conversation", {
     method: "POST",
-    headers: { authorization: `Bearer ${user}` },
+    headers: { authorization: `Bearer ${user}`, "x-wingr-ai-consent-version": AI_CONSENT_VERSION },
     body: JSON.stringify(body),
   });
 const streamedRequest = (
@@ -125,7 +125,7 @@ const streamedRequest = (
   });
   return new Request("http://localhost/ai-conversation", {
     method: "POST",
-    headers: { authorization: "Bearer signed-user", ...headers },
+    headers: { authorization: "Bearer signed-user", "x-wingr-ai-consent-version": AI_CONSENT_VERSION, ...headers },
     body,
     // Required by Node's Fetch implementation for a streamed request body.
     duplex: "half",
@@ -592,7 +592,7 @@ test("CORS and invalid requests never call the provider", async () => {
     [
       new Request("http://localhost", {
         method: "POST",
-        headers: { authorization: "Bearer signed-user" },
+        headers: { authorization: "Bearer signed-user", "x-wingr-ai-consent-version": AI_CONSENT_VERSION },
         body: "{",
       }),
       400,
@@ -623,7 +623,7 @@ test("unusable screenshot, invalid structured output and provider error are term
   assert.ok(!(await response.text()).includes("sensitive"));
 });
 test("technically valid replies pass through unchanged with one provider call", async () => {
-  // These fixtures test the transport boundary, not the quality of Gemini's grounding.
+  // These fixtures test the transport boundary, not the quality of the model's grounding.
   for (const text of [
     "Should we meet at the cafe?",
     "Can we go for coffee?",
@@ -836,7 +836,7 @@ test("a limit rejection reserves nothing, so it is never settled or charged", as
   assert.equal(response.status, 429);
   assert.deepEqual(await response.json(), {
     code: "usage_limit",
-    error: "You’ve reached your reply limit. Please check back later.",
+    error: "You’ve used WiNGR a lot today. Please check back later.",
     retryAt: "2026-10-09T14:34:00.000Z",
   });
   assert.equal(calls, 0);
@@ -1315,8 +1315,8 @@ test("stage latency telemetry contains only fixed performance fields", async (t)
     "reasoningEffort",
     "totalMs",
   ]);
-  assert.equal(fields.reasoningEffort, "low");
-  assert.equal(fields.model, "google/gemini-3.8-flash");
+  assert.equal(fields.reasoningEffort, "none");
+  assert.equal(fields.model, "deepseek/deepseek-v4.1-flash-1017");
   assert.equal(fields.event, "ai_generation_stage_latency");
   assert.equal(fields.outcome, "success");
   for (const key of ["bodyMs", "claimMs", "providerMs", "totalMs"])
@@ -1336,44 +1336,14 @@ test("a failed provider call still reports stage latency with a failure outcome"
   assert.equal((call?.arguments[1] as { outcome: string }).outcome, "failure");
 });
 
-test("low reasoning is the default and medium can be selected by configuration", async (t) => {
+test("the handler sends the one configured model and provider and logs only those fixed strings", async (t) => {
   const info = t.mock.method(console, "info", () => {});
-  const efforts: unknown[] = [];
-  const capture = async (_url: unknown, init?: RequestInit) => {
-    efforts.push(JSON.parse(String(init?.body)).reasoning);
-    return provider(result)(_url as never, init);
-  };
-  const byDefault = await handleConversationRequest(request(), "key", {
-    fetchImpl: capture,
-  });
-  const medium = await handleConversationRequest(request(), "key", {
-    reasoningEffort: "medium",
-    fetchImpl: capture,
-  });
-
-  assert.equal(byDefault.status, 200);
-  assert.equal(medium.status, 200);
-  assert.deepEqual(efforts, [{ effort: "low" }, { effort: "medium" }]);
-  const logged = info.mock.calls
-    .filter(
-      ({ arguments: [event] }) =>
-        event === "[Wingr AI] generation stage latency",
-    )
-    .map(
-      ({ arguments: [, details] }) =>
-        (details as { reasoningEffort: string }).reasoningEffort,
-    );
-  assert.deepEqual(logged, ["low", "medium"]);
-});
-
-test("the handler sends the configured model and provider and logs only those fixed strings", async (t) => {
-  const info = t.mock.method(console, "info", () => {});
-  let sent: { model?: string; provider?: { only?: string[] } } = {};
+  let sent: {
+    model?: string;
+    provider?: { only?: string[] };
+    reasoning?: unknown;
+  } = {};
   const response = await handleConversationRequest(request(), "key", {
-    // inference-net is not named in the consent text, so it is only reachable
-    // here, where the test declares it covered (see the consent tests below).
-    consentCoveredProviders: ["inference-net/fp8"],
-    model: DEEPSEEK_MODEL,
     fetchImpl: async (url, init) => {
       sent = JSON.parse(String(init?.body));
       return provider(result)(url as never, init);
@@ -1382,30 +1352,18 @@ test("the handler sends the configured model and provider and logs only those fi
 
   assert.equal(response.status, 200);
   assert.equal(sent.model, "deepseek/deepseek-v4.1-flash-1017");
-  assert.deepEqual(sent.provider?.only, ["inference-net/fp8"]);
+  assert.deepEqual(sent.provider?.only, ["mistral/fp8"]);
+  assert.deepEqual(sent.reasoning, { effort: "none" });
   const find = (name: string) =>
     info.mock.calls.find(({ arguments: [event] }) => event === name)!
       .arguments[1] as Record<string, unknown>;
-  assert.equal(find("[Wingr AI] provider latency").model, DEEPSEEK_MODEL);
   assert.equal(
-    find("[Wingr AI] provider latency").provider,
-    "inference-net/fp8",
+    find("[Wingr AI] provider latency").model,
+    "deepseek/deepseek-v4.1-flash-1017",
   );
+  assert.equal(find("[Wingr AI] provider latency").provider, "mistral/fp8");
   assert.equal(
-    find("[Wingr AI] generation stage latency").model,
-    DEEPSEEK_MODEL,
+    find("[Wingr AI] generation stage latency").reasoningEffort,
+    "none",
   );
-});
-
-test("without a model option the handler stays on Gemini through Vertex", async () => {
-  let sent: { model?: string; provider?: { only?: string[] } } = {};
-  const response = await handleConversationRequest(request(), "key", {
-    fetchImpl: async (url, init) => {
-      sent = JSON.parse(String(init?.body));
-      return provider(result)(url as never, init);
-    },
-  });
-  assert.equal(response.status, 200);
-  assert.equal(sent.model, "google/gemini-3.8-flash");
-  assert.deepEqual(sent.provider?.only, ["google-vertex/global"]);
 });

@@ -66,6 +66,18 @@ export const onboardingContent: Record<
       { id: "inspiration", title: "I'd use it for inspiration" },
     ],
   },
+  privacy: {
+    id: "privacy",
+    title: "Your chats. Your choice.",
+    titleParts: [
+      { text: "Your chats. " },
+      { color: "blue", text: "Your choice." },
+    ],
+    // The consent text itself lives in lib/ai-consent (shared with the dialog
+    // and tied to what the server enforces); this body is only a fallback.
+    body: "WiNGR uses AI to read the vibe and help you find the right words.",
+    ctaLabel: "I Accept",
+  },
   uploadScreenshot: {
     id: "uploadScreenshot",
     title: "Try WiNGR on a real chat",
@@ -98,18 +110,18 @@ export const onboardingContent: Record<
       { color: "blue", text: "our word" },
       { text: " for it" },
     ],
-    body: "Here’s what people using WiNGR are saying.",
+    body: "Here’s what people say about our lines.",
     ctaLabel: "Next",
   },
   paywall: {
     id: "paywall",
-    title: "Unlock WiNGR Pro to keep the chats going",
+    title: "Unlock WiNGR Unlimited to keep the chats going",
     titleParts: [
       { text: "Unlock " },
-      { color: "blue", text: "WiNGR Pro" },
+      { color: "blue", text: "WiNGR Unlimited" },
       { text: " to keep the chats going" },
     ],
     body: "Tired of overthinking your replies? We got you. Get the vibe, find the words, and keep the conversation going.",
-    ctaLabel: "Unlock WiNGR Pro",
+    ctaLabel: "Unlock WiNGR Unlimited",
   },
 };

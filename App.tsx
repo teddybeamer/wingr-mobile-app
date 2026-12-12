@@ -1,89 +1,45 @@
-import "./global.css";
-
 import { PostHogProvider } from "posthog-react-native";
 import { posthog } from "./lib/posthog";
 import { StatusBar } from "expo-status-bar";
 import * as SplashScreen from "expo-splash-screen";
-import { BlurView } from "expo-blur";
 import { useFonts } from "expo-font";
 import {
   SafeAreaProvider,
   initialWindowMetrics,
 } from "react-native-safe-area-context";
-import * as Clipboard from "expo-clipboard";
-import * as Haptics from "expo-haptics";
 import {
   Component,
+  type ComponentType,
   type ReactNode,
+  type RefObject,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
 } from "react";
 import {
-  AltArrowDown,
-  ArrowRight,
-  Bolt,
-  CheckCircle,
-  ChatRound,
-  Copy,
-  GallerySend,
-  Heart,
-  Refresh,
-  ShieldWarning,
-  StarsMinimalistic,
-} from "@solar-icons/react-native/Linear";
-import type { Icon as SolarIcon } from "@solar-icons/react-native/lib/index";
-import Svg, {
-  Defs,
-  Ellipse,
-  FeGaussianBlur,
-  Filter,
-  LinearGradient,
-  Rect,
-  Stop,
-} from "react-native-svg";
-import {
   Alert,
-  Animated,
-  Image,
-  type LayoutChangeEvent,
-  Modal,
   Platform,
-  Pressable,
   SafeAreaView,
-  ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
-  useWindowDimensions,
   View,
 } from "react-native";
-import type {
-  ReplyTone,
-  RecommendedReplyTone,
-  SuggestedReply,
-  ToneOption,
-  VibeCheck,
-} from "./types/wingr";
+import type { ReplyTone } from "./types/wingr";
 import { OnboardingFlow } from "./onboarding/OnboardingFlow";
-import { BackButton } from "./components/BackButton";
-import { MoreButton } from "./components/MoreButton";
-import { AiConsentProvider, useAiConsent } from "./components/AiConsentProvider";
 import { HomeMoreSheet } from "./components/HomeMoreSheet";
+import { type AppTab, TabBar, useTabBarSpace } from "./components/TabBar";
+import { useConversationFlow } from "./hooks/useConversationFlow";
+import { useOpenerFlow } from "./hooks/useOpenerFlow";
+import { TheAngleCard } from "./components/conversation/TheAngleCard";
 import {
-  useConversationFlow,
-  type ConversationFlowError,
-} from "./hooks/useConversationFlow";
+  START_CONVERSATION_HERO_IMAGE,
+  START_STAGE_BACKDROP_IMAGE,
+} from "./lib/choose-hero";
+import { START_CONVERSATION_ENABLED } from "./lib/feature-flags";
+import { nextOpenerLoadingChat } from "./lib/loading-chat";
 import { getReplyErrorPresentation } from "./lib/reply-limit";
-import {
-  InlineErrorCard,
-  ReplyActionBar,
-  RepliesContent,
-  VibeCheckCard,
-} from "./components/conversation/ConversationContent";
 import { ReplyLoadingScreen } from "./components/conversation/ReplyLoadingScreen";
-import { ScreenshotErrorPopup } from "./components/conversation/ScreenshotErrorPopup";
+import { ScreenshotErrorDialog } from "./components/conversation/ScreenshotErrorDialog";
 import {
   getRevenueCatCustomerInfo,
   hasProEntitlement,
@@ -103,16 +59,27 @@ import {
   routeForCustomerInfo,
   type LaunchRoute,
 } from "./lib/launch-routing";
+import { getLaunchDestination, type LaunchDestination } from "./lib/launch-splash";
 import { LaunchSplash } from "./components/LaunchSplash";
-import { chooseSemanticReplacement } from "./lib/screenshot-analysis-error";
+import {
+  AiConsentProvider,
+  useAiConsent,
+} from "./components/AiConsentProvider";
+import { fontFamilies } from "./theme";
+import { ChooseScreenshotScreen } from "./screens/ChooseScreenshotScreen";
+import { HomeScreen } from "./screens/HomeScreen";
+import { RepliesScreen } from "./screens/RepliesScreen";
+import { ScreenshotChosenScreen } from "./screens/ScreenshotChosenScreen";
 
-const DEBUG_BOOT_PROBE = false;
+// Dev-only UI preview. The require is inside the __DEV__ guard so Metro drops
+// the whole ./dev folder from production bundles.
+const DevPreviewLauncher: ComponentType | null = __DEV__
+  ? require("./dev/DevPreviewLauncher").DevPreviewLauncher
+  : null;
 
 if (Platform.OS === "ios") {
   SplashScreen.preventAutoHideAsync().catch(() => {});
 }
-
-console.log("[Wingr boot] App module loaded");
 
 const FONTS = {
   display: "ClashDisplay",
@@ -141,152 +108,28 @@ const COLORS = {
   indigo800: "#3730A3",
 };
 
-// The Figma ellipse is the unblurred source layer. As with the reply-card
-// glows, the oversized SVG gives the Gaussian filter room to render and the
-// card itself is the clipping boundary.
-const LANDING_CARD = {
-  baseline: {
-    contentGap: 16,
-    copyGap: 6,
-    height: 303,
-    padding: 10,
-    width: 328,
-  },
-  narrow: {
-    contentGap: 12,
-    copyGap: 4,
-    padding: 8,
-    widthThreshold: 280,
-  },
-} as const;
+type Screen =
+  | "onboarding"
+  | "landing"
+  | "choose"
+  | "upload"
+  | "analyzing"
+  | "replies"
+  // Start Conversation
+  | "startChoose"
+  | "startUpload"
+  | "startAnalyzing"
+  | "openers";
 
-const LANDING_CARD_BOTTOM_GLOW = {
-  ellipse: {
-    bottomBelowCard: 20,
-    fill: "#A5B4FC",
-    height: 47,
-    left: -14,
-    opacity: 0.5,
-    width: 353,
-  },
-  filterPadding: 150,
-  stdDeviation: 75,
-} as const;
-
-const LANDING_BUTTON = {
-  borderRadius: 20,
-  height: 45,
-  strokeWidth: 1,
-  width: 308,
-} as const;
-
-const LANDING_BUTTON_SHADOW = {
-  color: "#000000",
-  offsetY: 4,
-  opacity: 0.72,
-  radius: 4,
-} as const;
-
-const UPLOAD_SCREENSHOT_PREVIEW = {
-  inset: 14,
-  screenshotRadius: 16,
-} as const;
-
-const LANDING_BACKGROUND_GLOW = {
-  ellipse: {
-    fill: "#4338CA",
-    heightRatio: 0.84,
-    opacity: 0.32,
-    width: 315,
-    widthRatio: 0.68,
-  },
-  filterPadding: 150,
-  screenOverscan: 54,
-  stdDeviation: 70,
-} as const;
-
-function getLandingCardLayout(cardWidth: number) {
-  const isNarrow = cardWidth < LANDING_CARD.narrow.widthThreshold;
-  const padding = isNarrow
-    ? LANDING_CARD.narrow.padding
-    : LANDING_CARD.baseline.padding;
-  const contentWidth = Math.max(0, cardWidth - padding * 2);
-
-  return {
-    cardGap: isNarrow
-      ? LANDING_CARD.narrow.contentGap
-      : LANDING_CARD.baseline.contentGap,
-    contentGap: isNarrow
-      ? LANDING_CARD.narrow.contentGap
-      : LANDING_CARD.baseline.contentGap,
-    contentWidth,
-    copyGap: isNarrow
-      ? LANDING_CARD.narrow.copyGap
-      : LANDING_CARD.baseline.copyGap,
-    heroHeight:
-      (contentWidth / LANDING_BUTTON.width) * LANDING_CARD.baseline.height,
-    padding,
-  };
-}
-
-function getLandingCardBottomGlowCanvas(cardWidth: number) {
-  const scale = cardWidth / LANDING_CARD.baseline.width;
-  const ellipse = {
-    bottomBelowCard: LANDING_CARD_BOTTOM_GLOW.ellipse.bottomBelowCard * scale,
-    height: LANDING_CARD_BOTTOM_GLOW.ellipse.height * scale,
-    left: LANDING_CARD_BOTTOM_GLOW.ellipse.left * scale,
-    width: LANDING_CARD_BOTTOM_GLOW.ellipse.width * scale,
-  };
-  const filterPadding = LANDING_CARD_BOTTOM_GLOW.filterPadding * scale;
-
-  return {
-    bottom: -ellipse.bottomBelowCard - filterPadding,
-    ellipse,
-    filterPadding,
-    height: ellipse.height + filterPadding * 2,
-    left: ellipse.left - filterPadding,
-    stdDeviation: LANDING_CARD_BOTTOM_GLOW.stdDeviation * scale,
-    width: ellipse.width + filterPadding * 2,
-    x: filterPadding + ellipse.width / 2,
-    y: filterPadding + ellipse.height / 2,
-  };
-}
-
-const REPLIES_SCREEN = {
-  actionBarBottomOffset: 40,
-  actionBarFallbackHeight: 61,
-  actionBarScrollGap: 24,
-  indigo950: "#1E1B4B",
-  revealGap: 16,
+// The screens that show the tab bar, and the tab each belongs to. Not the
+// results, which have their own action bar, nor the loading screens.
+const SCREEN_TABS: Partial<Record<Screen, AppTab>> = {
+  choose: "replies",
+  landing: "home",
+  startChoose: "openers",
+  startUpload: "openers",
+  upload: "replies",
 };
-
-const REPLIES_BACKGROUND_BLUR = {
-  ellipse: {
-    height: 650,
-    top: 40,
-    width: 187,
-  },
-  filterPadding: 150,
-  stdDeviation: 75,
-} as const;
-
-const REPLIES_BACKGROUND_BLUR_CANVAS = {
-  height:
-    REPLIES_BACKGROUND_BLUR.ellipse.height +
-    REPLIES_BACKGROUND_BLUR.filterPadding * 2,
-  width:
-    REPLIES_BACKGROUND_BLUR.ellipse.width +
-    REPLIES_BACKGROUND_BLUR.filterPadding * 2,
-  x:
-    REPLIES_BACKGROUND_BLUR.filterPadding +
-    REPLIES_BACKGROUND_BLUR.ellipse.width / 2,
-  y:
-    REPLIES_BACKGROUND_BLUR.filterPadding +
-    REPLIES_BACKGROUND_BLUR.ellipse.height / 2,
-} as const;
-
-type Screen = "onboarding" | "landing" | "upload" | "analyzing" | "replies";
-type MetricVariant = "interest" | "energy" | "risk" | "move";
 
 type BootErrorBoundaryProps = {
   children: ReactNode;
@@ -330,87 +173,51 @@ class BootErrorBoundary extends Component<
   }
 }
 
-const TONE_OPTIONS: ToneOption[] = [
-  { value: "playful", label: "Playful", emoji: "🔥" },
-  { value: "direct", label: "Direct", emoji: "🎯" },
-  { value: "casualSmallTalk", label: "Casual", emoji: "😊" },
-];
-
-function getToneLabel(tone: ReplyTone | RecommendedReplyTone) {
-  return (
-    TONE_OPTIONS.find((option) => option.value === tone)?.label ?? "Playful"
-  );
-}
-
-const METRIC_VARIANTS: Record<
-  MetricVariant,
-  {
-    backgroundColor: string;
-    blobColors: [string, string, string];
-    iconColor: string;
-    valueColor: string;
-  }
-> = {
-  interest: {
-    backgroundColor: "#4F46E5",
-    blobColors: [
-      "rgba(55, 48, 163, 0.88)",
-      "rgba(67, 56, 202, 0.62)",
-      "rgba(55, 48, 163, 0.42)",
-    ],
-    iconColor: "#C7D2FE",
-    valueColor: "#6D5CFF",
-  },
-  energy: {
-    backgroundColor: "#D97706",
-    blobColors: [
-      "rgba(146, 64, 14, 0.88)",
-      "rgba(180, 83, 9, 0.62)",
-      "rgba(146, 64, 14, 0.42)",
-    ],
-    iconColor: "#FDE68A",
-    valueColor: "#F6B94B",
-  },
-  risk: {
-    backgroundColor: "#DC2626",
-    blobColors: [
-      "rgba(153, 27, 27, 0.88)",
-      "rgba(185, 28, 28, 0.62)",
-      "rgba(153, 27, 27, 0.42)",
-    ],
-    iconColor: "#FECACA",
-    valueColor: "#FF4D5E",
-  },
-  move: {
-    backgroundColor: "#0D9488",
-    blobColors: [
-      "rgba(17, 94, 89, 0.88)",
-      "rgba(15, 118, 110, 0.62)",
-      "rgba(17, 94, 89, 0.42)",
-    ],
-    iconColor: "#99F6E4",
-    valueColor: "#00C2B8",
-  },
-};
-
 export default function App() {
   const [showLaunchSplash, setShowLaunchSplash] = useState(
     Platform.OS === "ios",
   );
+  // The splash's mark has landed and the app shows behind it.
+  const [launchUncovered, setLaunchUncovered] = useState(false);
+  const [launchDestination, setLaunchDestination] =
+    useState<LaunchDestination | null>(null);
+  const homeLogoRef = useRef<View>(null);
 
   return (
     <SafeAreaProvider initialMetrics={initialWindowMetrics}>
       <AiConsentProvider>
-        <WingrApp />
+        <WingrApp
+          homeLogoRef={homeLogoRef}
+          launchSplashVisible={showLaunchSplash && !launchUncovered}
+          onLaunchDestination={setLaunchDestination}
+        />
+        {/* Inside the provider: previews render components that use consent. */}
+        {DevPreviewLauncher ? <DevPreviewLauncher /> : null}
       </AiConsentProvider>
       {showLaunchSplash ? (
-        <LaunchSplash onFinish={() => setShowLaunchSplash(false)} />
+        <LaunchSplash
+          destination={launchDestination}
+          onFinish={() => setShowLaunchSplash(false)}
+          onUncover={() => setLaunchUncovered(true)}
+          targetRef={homeLogoRef}
+        />
       ) : null}
     </SafeAreaProvider>
   );
 }
 
-function WingrApp() {
+// launchSplashVisible: the animated splash still covers the app, so Home holds
+// its entrance animation until it is gone. The splash in turn waits for
+// onLaunchDestination, and lands on homeLogoRef when that is Home.
+function WingrApp({
+  homeLogoRef,
+  launchSplashVisible,
+  onLaunchDestination,
+}: {
+  homeLogoRef: RefObject<View | null>;
+  launchSplashVisible: boolean;
+  onLaunchDestination: (destination: LaunchDestination | null) => void;
+}) {
   const [screen, setScreen] = useState<Screen | null>(null);
   const [authenticatedUserId, setAuthenticatedUserId] = useState<string | null>(
     null,
@@ -422,13 +229,15 @@ function WingrApp() {
   const [launchRevision, setLaunchRevision] = useState(0);
   const [onboardingInstance, setOnboardingInstance] = useState(0);
   const [isPaywallMoreVisible, setIsPaywallMoreVisible] = useState(false);
-  const [showDebugBootScreen, setShowDebugBootScreen] =
-    useState(DEBUG_BOOT_PROBE);
   const landingRevealVersionRef = useRef(0);
   const landingRevealPlayedRef = useRef(false);
   const [landingRevealToken, setLandingRevealToken] = useState<number | null>(
     null,
   );
+  // Whether Home's next entrance includes the tab bar: only when arriving from
+  // a screen without it (launch, onboarding), not when switching tabs.
+  const [landingTabBarEntrance, setLandingTabBarEntrance] = useState(true);
+  const tabBarSpace = useTabBarSpace();
   const uploadRevealVersionRef = useRef(0);
   const launchGenerationRef = useRef(0);
   const [uploadRevealToken, setUploadRevealToken] = useState<number | null>(
@@ -436,6 +245,7 @@ function WingrApp() {
   );
   const { ensureConsent, invalidate: invalidateAiConsent } = useAiConsent();
   const conversation = useConversationFlow("pro");
+  const opener = useOpenerFlow();
   const {
     error,
     generatedReplies,
@@ -452,12 +262,30 @@ function WingrApp() {
     [FONTS.displayMedium]: require("./assets/fonts/ClashDisplay-Medium.ttf"),
     [FONTS.body]: require("./assets/fonts/ClashGrotesk-Variable.ttf"),
     [FONTS.bodyRegular]: require("./assets/fonts/ClashGrotesk-Regular.ttf"),
+    [fontFamilies.body]: require("./assets/fonts/UncutSans-Medium.otf"),
+    [fontFamilies.bodyRegular]: require("./assets/fonts/UncutSans-Regular.otf"),
+    [fontFamilies.bodySemibold]: require("./assets/fonts/UncutSans-Semibold.otf"),
+    [fontFamilies.bodyBold]: require("./assets/fonts/UncutSans-Bold.otf"),
   });
+
+  const launchDestination = getLaunchDestination({
+    fontsLoaded,
+    launchError,
+    screen,
+  });
+  useEffect(() => {
+    onLaunchDestination(launchDestination);
+  }, [launchDestination, onLaunchDestination]);
 
   useEffect(() => {
     if (error?.kind === "permission")
       Alert.alert("Photo access needed", error.message);
   }, [error?.id]);
+
+  useEffect(() => {
+    if (opener.error?.kind === "permission")
+      Alert.alert("Photo access needed", opener.error.message);
+  }, [opener.error?.id]);
 
   // The server refused an AI request because there is no (current) consent: the
   // saved answer was stale or the choice was withdrawn. Forget it and ask again;
@@ -469,6 +297,12 @@ function WingrApp() {
   }, [error?.id]);
 
   useEffect(() => {
+    if (opener.error?.code !== "ai_consent_required") return;
+    opener.clearError();
+    void invalidateAiConsent().then(() => ensureConsent());
+  }, [opener.error?.id]);
+
+  useEffect(() => {
     let mounted = true;
     let unsubscribe: (() => void) | undefined;
     let customerInfoRevision = 0;
@@ -478,6 +312,16 @@ function WingrApp() {
       if (!mounted || launchGenerationRef.current !== generation) return;
       setAuthenticatedUserId(userId);
       setOnboardingInitialStep(route === "paywall" ? "paywall" : undefined);
+      // Opening the app straight onto Home plays its entrance once. Later
+      // commits (subscription updates) do not replay it. (Inlined rather than
+      // calling playLandingReveal: this effect is created on the first render,
+      // which returns early while fonts load, before that function exists.)
+      if (route === "main" && !landingRevealPlayedRef.current) {
+        landingRevealPlayedRef.current = true;
+        landingRevealVersionRef.current += 1;
+        setLandingTabBarEntrance(true);
+        setLandingRevealToken(landingRevealVersionRef.current);
+      }
       setScreen(route === "main" ? "landing" : "onboarding");
       setLaunchError(false);
     };
@@ -530,44 +374,7 @@ function WingrApp() {
     };
   }, [launchRevision]);
 
-  console.log("[Wingr boot] App render", {
-    fontsLoaded,
-    screen,
-    showDebugBootScreen,
-  });
-
-  useEffect(() => {
-    console.log("[Wingr boot] App mounted");
-
-    if (!DEBUG_BOOT_PROBE) {
-      return;
-    }
-
-    const timeoutId = setTimeout(() => {
-      console.log("[Wingr boot] Hiding debug boot screen");
-      setShowDebugBootScreen(false);
-    }, 1500);
-
-    return () => clearTimeout(timeoutId);
-  }, []);
-
-  useEffect(() => {
-    console.log("[Wingr boot] Fonts loaded state changed", fontsLoaded);
-  }, [fontsLoaded]);
-
-  if (showDebugBootScreen) {
-    return (
-      <View style={styles.debugBootScreen}>
-        <Text style={styles.debugBootTitle}>Wingr loaded</Text>
-        <Text style={styles.debugBootBody}>
-          JS mounted. Waiting for app render...
-        </Text>
-      </View>
-    );
-  }
-
   if (!fontsLoaded) {
-    console.log("[Wingr boot] Waiting for fonts");
     return (
       <View style={styles.debugBootScreen}>
         <Text style={styles.debugBootTitle}>Wingr loaded</Text>
@@ -589,25 +396,41 @@ function WingrApp() {
     );
   }
 
+  const playUploadReveal = () => {
+    uploadRevealVersionRef.current += 1;
+    setUploadRevealToken(uploadRevealVersionRef.current);
+  };
+
   const handlePickScreenshotForUpload = async () => {
     const screenshotUri = await pickScreenshot();
     if (!screenshotUri) return;
 
-    uploadRevealVersionRef.current += 1;
-    setUploadRevealToken(uploadRevealVersionRef.current);
+    playUploadReveal();
     setScreen("upload");
   };
 
-  const handleSemanticScreenshotReplacement = async () => {
-    await chooseSemanticReplacement({
-      pickScreenshot,
-      onSelected: () => {
-        uploadRevealVersionRef.current += 1;
-        setUploadRevealToken(uploadRevealVersionRef.current);
-        setScreen("upload");
-      },
-    });
+  // entrance: Home is reached from a screen without the tab bar, so the bar
+  // animates in with the rest.
+  const playLandingReveal = (entrance = false) => {
+    landingRevealVersionRef.current += 1;
+    setLandingTabBarEntrance(entrance);
+    setLandingRevealToken(landingRevealVersionRef.current);
   };
+
+  // Each tab opens the start of its flow.
+  const handleSelectTab = (tab: AppTab) => {
+    if (tab === "home") {
+      // Home remounts, so replay its entrance (the bar itself stays put).
+      playLandingReveal();
+      setScreen("landing");
+    } else if (tab === "replies") {
+      setScreen("choose");
+    } else {
+      setScreen("startChoose");
+    }
+  };
+
+  const activeTab = SCREEN_TABS[screen];
 
   const handleEnterLanding = async () => {
     if (authenticatedUserId) {
@@ -615,8 +438,7 @@ function WingrApp() {
     }
     if (!landingRevealPlayedRef.current) {
       landingRevealPlayedRef.current = true;
-      landingRevealVersionRef.current += 1;
-      setLandingRevealToken(landingRevealVersionRef.current);
+      playLandingReveal(true);
     }
 
     setScreen("landing");
@@ -638,7 +460,7 @@ function WingrApp() {
         posthog.capture("paywall_restore_missing_entitlement");
         Alert.alert(
           "No active subscription",
-          "We could not find an active WiNGR Pro purchase to restore.",
+          "We could not find an active WiNGR Unlimited purchase to restore.",
         );
       }
     } catch {
@@ -692,6 +514,33 @@ function WingrApp() {
     }
   };
 
+  // Start Conversation: the same steps as Get Replies, with a profile screenshot.
+  const handlePickProfileScreenshot = async () => {
+    const screenshotUri = await opener.pickScreenshot();
+    if (!screenshotUri) return;
+    playUploadReveal();
+    setScreen("startUpload");
+  };
+
+  const handleGetStarters = async () => {
+    if (!opener.selectedScreenshotUri) {
+      await handlePickProfileScreenshot();
+      return;
+    }
+    if (!(await requireAiConsent())) return;
+
+    setScreen("startAnalyzing");
+    const result = await opener.generateStarters();
+    if (result === "cancelled") return;
+    // Screenshot Chosen shows the error, if any.
+    setScreen(result === "ready" ? "openers" : "startUpload");
+  };
+
+  const handleGetAnotherOpener = async () => {
+    if (!(await requireAiConsent())) return false;
+    return opener.getAnotherOpener();
+  };
+
   const handleToneChange = async (tone: ReplyTone) => {
     return conversation.changeTone(tone);
   };
@@ -705,9 +554,12 @@ function WingrApp() {
     launchGenerationRef.current += 1;
     await clearAccountLocalState();
     conversation.reset();
+    opener.reset();
     setAuthenticatedUserId(null);
     setOnboardingInitialStep(undefined);
     setLandingRevealToken(null);
+    // A new account's first visit to Home gets the entrance again.
+    landingRevealPlayedRef.current = false;
     setUploadRevealToken(null);
     setOnboardingInstance((current) => current + 1);
     setScreen(null);
@@ -718,7 +570,9 @@ function WingrApp() {
   return (
     <PostHogProvider
       client={posthog}
-      autocapture={{ captureTouches: true, propsToCapture: ["testID"] }}
+      // No tap recording and no screen tracking: only the events WiNGR sends
+      // itself and the app lifecycle events set up in lib/posthog.ts.
+      autocapture={{ captureScreens: false, captureTouches: false }}
     >
       <BootErrorBoundary>
         <SafeAreaView style={styles.safeArea}>
@@ -741,8 +595,11 @@ function WingrApp() {
           />
 
           {screen === "landing" ? (
-            <LandingScreen
-              onContinue={handlePickScreenshotForUpload}
+            <HomeScreen
+              holdReveal={launchSplashVisible}
+              logoRef={homeLogoRef}
+              onGetReplies={() => setScreen("choose")}
+              onStartConversation={() => setScreen("startChoose")}
               onAccountDeleted={handleAccountDeleted}
               onRevealStarted={(revealToken) => {
                 setLandingRevealToken((currentToken) =>
@@ -750,20 +607,33 @@ function WingrApp() {
                 );
               }}
               revealToken={landingRevealToken}
+              tabBarSpace={tabBarSpace}
+            />
+          ) : null}
+
+          {screen === "choose" ? (
+            <ChooseScreenshotScreen
+              onBack={() => {
+                // Home remounts, so replay the staggered card entrance.
+                playLandingReveal();
+                setScreen("landing");
+              }}
+              onChooseScreenshot={handlePickScreenshotForUpload}
+              tabBarSpace={tabBarSpace}
             />
           ) : null}
 
           {screen === "upload" ? (
-            <UploadScreenshotScreen
+            <ScreenshotChosenScreen
               errorMessage={
                 error?.kind === "analysis" &&
                 error.errorCode !== "unusable_screenshot"
                   ? getReplyErrorPresentation(error).message
                   : null
               }
-              onBack={() => setScreen("landing")}
+              onBack={() => setScreen("choose")}
               onChangeScreenshot={handlePickScreenshotForUpload}
-              onCheckVibe={handleCheckSelectedScreenshot}
+              onGetReplies={handleCheckSelectedScreenshot}
               onRevealStarted={(revealToken) => {
                 setUploadRevealToken((currentToken) =>
                   currentToken === revealToken ? null : currentToken,
@@ -771,6 +641,7 @@ function WingrApp() {
               }}
               revealToken={uploadRevealToken}
               selectedScreenshotUri={selectedScreenshotUri}
+              tabBarSpace={tabBarSpace}
             />
           ) : null}
 
@@ -781,6 +652,8 @@ function WingrApp() {
               isGeneratingReplies={repliesStatus === "generating"}
               lastGeneratedReplyId={lastGeneratedReplyId}
               onBack={() => {
+                // Screenshot Chosen remounts, so replay its entrance.
+                playUploadReveal();
                 setScreen("upload");
               }}
               onRefreshReplies={handleRefreshReplies}
@@ -794,1593 +667,107 @@ function WingrApp() {
               }
               onDismissReplyError={conversation.clearError}
               selectedScreenshotUri={selectedScreenshotUri}
+              scrollToInsight
               vibeCheck={vibeCheck}
               selectedTone={selectedTone}
             />
           ) : null}
-          <ScreenshotErrorPopup
-            error={error}
-            onChooseAnotherScreenshot={handleSemanticScreenshotReplacement}
-          />
+          {screen === "startChoose" ? (
+            <ChooseScreenshotScreen
+              body="Upload a screenshot of their profile, a post or any photo of them. We’ll find something worth starting a conversation about."
+              heading="Upload a profile screenshot"
+              heroImage={START_CONVERSATION_HERO_IMAGE}
+              onBack={() => {
+                playLandingReveal();
+                setScreen("landing");
+              }}
+              onChooseScreenshot={handlePickProfileScreenshot}
+              tabBarSpace={tabBarSpace}
+              title="Openers"
+            />
+          ) : null}
+
+          {screen === "startUpload" ? (
+            <ScreenshotChosenScreen
+              continueLabel="Get Openers"
+              errorMessage={
+                opener.error?.kind === "starters"
+                  ? getReplyErrorPresentation(opener.error).message
+                  : null
+              }
+              onBack={() => setScreen("startChoose")}
+              onChangeScreenshot={handlePickProfileScreenshot}
+              onGetReplies={handleGetStarters}
+              onRevealStarted={(revealToken) => {
+                setUploadRevealToken((currentToken) =>
+                  currentToken === revealToken ? null : currentToken,
+                );
+              }}
+              revealToken={uploadRevealToken}
+              selectedScreenshotUri={opener.selectedScreenshotUri}
+              stageBackdrop={START_STAGE_BACKDROP_IMAGE}
+              tabBarSpace={tabBarSpace}
+              title="Openers"
+            />
+          ) : null}
+
+          {screen === "startAnalyzing" ? (
+            <ReplyLoadingScreen
+              accessibilityLabel="WiNGR is reading their picture"
+              nextMessages={nextOpenerLoadingChat}
+            />
+          ) : null}
+
+          {screen === "openers" && opener.angle ? (
+            <RepliesScreen
+              actionLabel="Get Opener"
+              stageBackdrop={START_STAGE_BACKDROP_IMAGE}
+              copyEvent="opener_copied"
+              insight={<TheAngleCard angle={opener.angle} />}
+              isGeneratingReplies={opener.isGeneratingOpener}
+              lastGeneratedReplyId={opener.lastGeneratedOpenerId}
+              onBack={() => {
+                playUploadReveal();
+                setScreen("startUpload");
+              }}
+              onDismissReplyError={opener.clearError}
+              onRefreshReplies={handleGetAnotherOpener}
+              onToneChange={opener.changeTone}
+              replies={opener.openers}
+              replyError={opener.error?.kind === "opener" ? opener.error : null}
+              scrollToInsight
+              selectedScreenshotUri={opener.selectedScreenshotUri}
+              selectedTone={opener.selectedTone}
+              title="Openers"
+            />
+          ) : null}
+
+          {/* Above the screens and mounted across them, so its bubble can travel
+              from tab to tab. With Home's first entrance it waits for Home to
+              start (which clears the token). */}
+          {activeTab ? (
+            <TabBar
+              active={activeTab}
+              onSelect={handleSelectTab}
+              revealed={
+                screen !== "landing" ||
+                !landingTabBarEntrance ||
+                landingRevealToken === null
+              }
+              showOpeners={START_CONVERSATION_ENABLED}
+            />
+          ) : null}
+
+          {/* "Got it" just closes: Screenshot Chosen has Change Screenshot. */}
+          <ScreenshotErrorDialog error={error} />
         </SafeAreaView>
       </BootErrorBoundary>
     </PostHogProvider>
   );
 }
 
-function LandingScreen({
-  onContinue,
-  onAccountDeleted,
-  onRevealStarted,
-  revealToken,
-}: {
-  onContinue: () => void;
-  onAccountDeleted: () => Promise<void>;
-  onRevealStarted: (revealToken: number) => void;
-  revealToken: number | null;
-}) {
-  const [isMoreVisible, setIsMoreVisible] = useState(false);
-  const { height: viewportHeight, width: viewportWidth } =
-    useWindowDimensions();
-  const contentHeight = Math.min(617, Math.max(442, viewportHeight - 60));
-  const maxCardWidth = Math.min(
-    LANDING_CARD.baseline.width,
-    Math.max(0, viewportWidth - 32),
-  );
-  const [cardSize, setCardSize] = useState({
-    height: 439,
-    width: maxCardWidth,
-  });
-  const heroOpacity = useRef(new Animated.Value(1)).current;
-  const heroScale = useRef(new Animated.Value(1)).current;
-  const heroTranslateY = useRef(new Animated.Value(0)).current;
-  const copyOpacity = useRef(new Animated.Value(1)).current;
-  const copyTranslateY = useRef(new Animated.Value(0)).current;
-  const ctaOpacity = useRef(new Animated.Value(1)).current;
-  const ctaScale = useRef(new Animated.Value(1)).current;
-  const preparedRevealTokenRef = useRef<number | null>(null);
-  const startedRevealTokenRef = useRef<number | null>(null);
-  const revealAnimationRef = useRef<Animated.CompositeAnimation | null>(null);
-  const revealFrameRef = useRef<number | null>(null);
-  const [isCtaInteractive, setIsCtaInteractive] = useState(
-    revealToken === null,
-  );
-  const cardWidth = Math.min(cardSize.width, maxCardWidth);
-  const layout = getLandingCardLayout(cardWidth);
-
-  useLayoutEffect(() => {
-    if (
-      revealToken === null ||
-      preparedRevealTokenRef.current === revealToken
-    ) {
-      return;
-    }
-
-    revealAnimationRef.current?.stop();
-    if (revealFrameRef.current !== null) {
-      cancelAnimationFrame(revealFrameRef.current);
-      revealFrameRef.current = null;
-    }
-
-    preparedRevealTokenRef.current = revealToken;
-    heroOpacity.setValue(0);
-    heroScale.setValue(0.9);
-    heroTranslateY.setValue(10);
-    copyOpacity.setValue(0);
-    copyTranslateY.setValue(8);
-    ctaOpacity.setValue(0);
-    ctaScale.setValue(0.94);
-    setIsCtaInteractive(false);
-  }, [
-    copyOpacity,
-    copyTranslateY,
-    ctaOpacity,
-    ctaScale,
-    heroOpacity,
-    heroScale,
-    heroTranslateY,
-    revealToken,
-  ]);
-
-  useEffect(
-    () => () => {
-      revealAnimationRef.current?.stop();
-      if (revealFrameRef.current !== null) {
-        cancelAnimationFrame(revealFrameRef.current);
-      }
-    },
-    [],
-  );
-
-  const startLandingReveal = () => {
-    if (
-      revealToken === null ||
-      preparedRevealTokenRef.current !== revealToken ||
-      startedRevealTokenRef.current === revealToken
-    ) {
-      return;
-    }
-
-    startedRevealTokenRef.current = revealToken;
-    onRevealStarted(revealToken);
-
-    const heroReveal = Animated.parallel([
-      Animated.timing(heroOpacity, {
-        duration: 130,
-        toValue: 1,
-        useNativeDriver: true,
-      }),
-      Animated.spring(heroScale, {
-        friction: 11,
-        tension: 150,
-        toValue: 1,
-        useNativeDriver: true,
-      }),
-      Animated.spring(heroTranslateY, {
-        friction: 11,
-        tension: 150,
-        toValue: 0,
-        useNativeDriver: true,
-      }),
-    ]);
-    const copyReveal = Animated.sequence([
-      Animated.delay(80),
-      Animated.parallel([
-        Animated.timing(copyOpacity, {
-          duration: 120,
-          toValue: 1,
-          useNativeDriver: true,
-        }),
-        Animated.timing(copyTranslateY, {
-          duration: 120,
-          toValue: 0,
-          useNativeDriver: true,
-        }),
-      ]),
-    ]);
-    const ctaReveal = Animated.sequence([
-      Animated.delay(150),
-      Animated.parallel([
-        Animated.timing(ctaOpacity, {
-          duration: 160,
-          toValue: 1,
-          useNativeDriver: true,
-        }),
-        Animated.spring(ctaScale, {
-          friction: 12,
-          tension: 130,
-          toValue: 1,
-          useNativeDriver: true,
-        }),
-      ]),
-    ]);
-
-    const revealAnimation = Animated.parallel([
-      heroReveal,
-      copyReveal,
-      ctaReveal,
-    ]);
-    revealAnimationRef.current = revealAnimation;
-    revealAnimation.start(({ finished }) => {
-      if (finished) {
-        setIsCtaInteractive(true);
-      }
-    });
-  };
-
-  const handleCardLayout = ({ nativeEvent }: LayoutChangeEvent) => {
-    const { height, width } = nativeEvent.layout;
-
-    setCardSize((currentSize) =>
-      Math.abs(currentSize.height - height) < 0.5 &&
-      Math.abs(currentSize.width - width) < 0.5
-        ? currentSize
-        : { height, width },
-    );
-  };
-
-  return (
-    <View style={styles.landingScreen}>
-      <LandingBackgroundGlow />
-
-      <View style={styles.landingHeader}>
-        <Text style={styles.landingLogo}>Wingr</Text>
-        <MoreButton
-          expanded={isMoreVisible}
-          onPress={() => setIsMoreVisible(true)}
-        />
-      </View>
-      <HomeMoreSheet
-        visible={isMoreVisible}
-        onClose={() => setIsMoreVisible(false)}
-        onAccountDeleted={onAccountDeleted}
-      />
-
-      <View style={[styles.landingContent, { height: contentHeight }]}>
-        <View
-          onLayout={handleCardLayout}
-          style={[
-            styles.landingCard,
-            {
-              gap: layout.cardGap,
-              padding: layout.padding,
-              paddingBottom: 10,
-            },
-          ]}
-        >
-          <LandingCardBottomGlow width={cardWidth} />
-          <LandingCardGradientBorder
-            height={cardSize.height}
-            width={cardWidth}
-          />
-
-          <View style={[styles.landingHero, { height: layout.heroHeight }]}>
-            <Animated.Image
-              accessibilityIgnoresInvertColors
-              onError={startLandingReveal}
-              onLoad={() => {
-                if (revealToken !== null) {
-                  revealFrameRef.current = requestAnimationFrame(() => {
-                    revealFrameRef.current = null;
-                    startLandingReveal();
-                  });
-                }
-              }}
-              resizeMode="stretch"
-              source={require("./assets/images/HomeGraphic.png")}
-              style={[
-                styles.landingHeroBaseImage,
-                {
-                  opacity: heroOpacity,
-                  transform: [
-                    { scale: heroScale },
-                    { translateY: heroTranslateY },
-                  ],
-                },
-              ]}
-            />
-          </View>
-
-          <View style={[styles.landingCardContent, { gap: layout.contentGap }]}>
-            <Animated.View
-              style={{
-                opacity: copyOpacity,
-                transform: [{ translateY: copyTranslateY }],
-              }}
-            >
-              <View style={[styles.landingCopy, { gap: layout.copyGap }]}>
-                <Text style={styles.landingTitle}>Get better replies</Text>
-                <Text style={styles.landingBody} numberOfLines={2}>
-                  Upload a screenshot. We’ll read the vibe.
-                </Text>
-              </View>
-            </Animated.View>
-
-            <Animated.View
-              pointerEvents={isCtaInteractive ? "auto" : "none"}
-              style={{
-                opacity: ctaOpacity,
-                transform: [{ scale: ctaScale }],
-              }}
-            >
-              <View
-                style={[
-                  styles.landingButtonShadow,
-                  styles.chooseScreenshotButtonShadow,
-                  { width: layout.contentWidth },
-                ]}
-              >
-                <Pressable
-                  accessibilityLabel="Choose Screenshot"
-                  accessibilityRole="button"
-                  onPress={() => {
-                    void Haptics.impactAsync(
-                      Haptics.ImpactFeedbackStyle.Light,
-                    ).catch(() => {});
-                    onContinue();
-                  }}
-                  style={({ pressed }) => [
-                    styles.landingButton,
-                    styles.chooseScreenshotButton,
-                    pressed && styles.landingButtonPressed,
-                  ]}
-                >
-                  <LandingButtonSurface
-                    borderColor="#2563EB"
-                    fill="#1D4ED8"
-                    width={layout.contentWidth}
-                  />
-                  <View style={styles.landingButtonContent}>
-                    <GallerySend color="#FFFFFF" size={20} />
-                    <Text style={styles.landingButtonText}>
-                      Choose Screenshot
-                    </Text>
-                  </View>
-                </Pressable>
-              </View>
-            </Animated.View>
-          </View>
-        </View>
-      </View>
-    </View>
-  );
-}
-
-function LandingButtonSurface({
-  borderColor = "#4338CA",
-  fill = COLORS.indigo800,
-  width,
-}: {
-  borderColor?: string;
-  fill?: string;
-  width: number;
-}) {
-  return (
-    <Svg
-      height={LANDING_BUTTON.height}
-      pointerEvents="none"
-      viewBox={`0 0 ${width} ${LANDING_BUTTON.height}`}
-      width={width}
-    >
-      <Defs>
-        <LinearGradient
-          gradientUnits="userSpaceOnUse"
-          id="landing-button-border-gradient"
-          x1={0}
-          x2={0}
-          y1={0}
-          y2={LANDING_BUTTON.height}
-        >
-          <Stop offset="0%" stopColor={borderColor} />
-          <Stop offset="100%" stopColor={borderColor} stopOpacity="0" />
-        </LinearGradient>
-      </Defs>
-      <Rect
-        fill={fill}
-        height={LANDING_BUTTON.height - LANDING_BUTTON.strokeWidth}
-        rx={LANDING_BUTTON.borderRadius - LANDING_BUTTON.strokeWidth / 2}
-        ry={LANDING_BUTTON.borderRadius - LANDING_BUTTON.strokeWidth / 2}
-        stroke="url(#landing-button-border-gradient)"
-        strokeWidth={LANDING_BUTTON.strokeWidth}
-        width={Math.max(0, width - LANDING_BUTTON.strokeWidth)}
-        x={LANDING_BUTTON.strokeWidth / 2}
-        y={LANDING_BUTTON.strokeWidth / 2}
-      />
-    </Svg>
-  );
-}
-
-function LandingCardGradientBorder({
-  height,
-  width,
-}: {
-  height: number;
-  width: number;
-}) {
-  return (
-    <Svg
-      height={height}
-      pointerEvents="none"
-      style={styles.landingCardGradientBorder}
-      width={width}
-    >
-      <Defs>
-        <LinearGradient
-          gradientUnits="userSpaceOnUse"
-          id="landing-card-border-gradient"
-          x1={0}
-          x2={0}
-          y1={0}
-          y2={height}
-        >
-          <Stop offset="0%" stopColor="#262626" />
-          <Stop offset="100%" stopColor="#262626" stopOpacity="0" />
-        </LinearGradient>
-      </Defs>
-      <Rect
-        fill="none"
-        height={Math.max(0, height - 1)}
-        rx="20"
-        ry="20"
-        stroke="url(#landing-card-border-gradient)"
-        strokeWidth="1"
-        width={Math.max(0, width - 1)}
-        x="0.5"
-        y="0.5"
-      />
-    </Svg>
-  );
-}
-
-function LandingCardBottomGlow({ width }: { width: number }) {
-  const canvas = getLandingCardBottomGlowCanvas(width);
-
-  return (
-    <Svg
-      height={canvas.height}
-      pointerEvents="none"
-      style={[
-        styles.landingCardBottomGlow,
-        {
-          bottom: canvas.bottom,
-          height: canvas.height,
-          left: canvas.left,
-          width: canvas.width,
-        },
-      ]}
-      width={canvas.width}
-    >
-      <Defs>
-        <Filter
-          filterUnits="userSpaceOnUse"
-          height={canvas.height}
-          id="landing-card-bottom-glow"
-          primitiveUnits="userSpaceOnUse"
-          width={canvas.width}
-          x={0}
-          y={0}
-        >
-          <FeGaussianBlur stdDeviation={canvas.stdDeviation} />
-        </Filter>
-      </Defs>
-      <Ellipse
-        cx={canvas.x}
-        cy={canvas.y}
-        fill={LANDING_CARD_BOTTOM_GLOW.ellipse.fill}
-        filter="url(#landing-card-bottom-glow)"
-        opacity={LANDING_CARD_BOTTOM_GLOW.ellipse.opacity}
-        rx={canvas.ellipse.width / 2}
-        ry={canvas.ellipse.height / 2}
-      />
-    </Svg>
-  );
-}
-
-function LandingBackgroundGlow() {
-  const { height: viewportHeight, width: viewportWidth } =
-    useWindowDimensions();
-  const glowHeight =
-    viewportHeight + LANDING_BACKGROUND_GLOW.screenOverscan * 2;
-  const canvasWidth =
-    LANDING_BACKGROUND_GLOW.ellipse.width +
-    LANDING_BACKGROUND_GLOW.filterPadding * 2;
-  const canvasHeight = glowHeight + LANDING_BACKGROUND_GLOW.filterPadding * 2;
-  const ellipseWidth =
-    LANDING_BACKGROUND_GLOW.ellipse.width *
-    LANDING_BACKGROUND_GLOW.ellipse.widthRatio;
-  const ellipseHeight =
-    glowHeight * LANDING_BACKGROUND_GLOW.ellipse.heightRatio;
-
-  return (
-    <View
-      pointerEvents="none"
-      style={[
-        styles.landingBackgroundGlow,
-        {
-          height: canvasHeight,
-          left:
-            (viewportWidth - LANDING_BACKGROUND_GLOW.ellipse.width) / 2 -
-            LANDING_BACKGROUND_GLOW.filterPadding,
-          top:
-            -LANDING_BACKGROUND_GLOW.screenOverscan -
-            LANDING_BACKGROUND_GLOW.filterPadding,
-          width: canvasWidth,
-        },
-      ]}
-    >
-      <Svg height={canvasHeight} width={canvasWidth}>
-        <Defs>
-          <Filter
-            filterUnits="userSpaceOnUse"
-            height={canvasHeight}
-            id="landing-background-blur"
-            primitiveUnits="userSpaceOnUse"
-            width={canvasWidth}
-            x={0}
-            y={0}
-          >
-            <FeGaussianBlur
-              stdDeviation={LANDING_BACKGROUND_GLOW.stdDeviation}
-            />
-          </Filter>
-        </Defs>
-        <Ellipse
-          cx={
-            LANDING_BACKGROUND_GLOW.filterPadding +
-            LANDING_BACKGROUND_GLOW.ellipse.width / 2
-          }
-          cy={LANDING_BACKGROUND_GLOW.filterPadding + glowHeight / 2}
-          fill={LANDING_BACKGROUND_GLOW.ellipse.fill}
-          filter="url(#landing-background-blur)"
-          opacity={LANDING_BACKGROUND_GLOW.ellipse.opacity}
-          rx={ellipseWidth / 2}
-          ry={ellipseHeight / 2}
-        />
-      </Svg>
-    </View>
-  );
-}
-
-function UploadScreenshotScreen({
-  errorMessage,
-  onBack,
-  onChangeScreenshot,
-  onCheckVibe,
-  onRevealStarted,
-  revealToken,
-  selectedScreenshotUri,
-}: {
-  errorMessage?: string | null;
-  onBack: () => void;
-  onChangeScreenshot: () => void;
-  onCheckVibe: () => void;
-  onRevealStarted: (revealToken: number) => void;
-  revealToken: number | null;
-  selectedScreenshotUri: string | null;
-}) {
-  const { width: viewportWidth } = useWindowDimensions();
-  const maxCardWidth = Math.min(
-    LANDING_CARD.baseline.width,
-    Math.max(0, viewportWidth - 32),
-  );
-  const [cardSize, setCardSize] = useState({
-    height: 487,
-    width: maxCardWidth,
-  });
-  const [changeScreenshotButtonSize, setChangeScreenshotButtonSize] = useState({
-    height: 0,
-    width: 0,
-  });
-  const [previewSize, setPreviewSize] = useState({ height: 0, width: 0 });
-  const [screenshotAspectRatio, setScreenshotAspectRatio] = useState<
-    number | null
-  >(null);
-  const screenshotOpacity = useRef(new Animated.Value(1)).current;
-  const screenshotScale = useRef(new Animated.Value(1)).current;
-  const screenshotTranslateY = useRef(new Animated.Value(0)).current;
-  const ctaOpacity = useRef(new Animated.Value(1)).current;
-  const ctaScale = useRef(new Animated.Value(1)).current;
-  const preparedRevealTokenRef = useRef<number | null>(null);
-  const startedRevealTokenRef = useRef<number | null>(null);
-  const revealAnimationRef = useRef<Animated.CompositeAnimation | null>(null);
-  const revealFrameRef = useRef<number | null>(null);
-  const [isCtaInteractive, setIsCtaInteractive] = useState(
-    revealToken === null,
-  );
-  const cardWidth = Math.min(cardSize.width, maxCardWidth);
-  const layout = getLandingCardLayout(cardWidth);
-  const previewContentWidth = Math.max(
-    0,
-    previewSize.width - UPLOAD_SCREENSHOT_PREVIEW.inset * 2,
-  );
-  const previewContentHeight = Math.max(
-    0,
-    previewSize.height - UPLOAD_SCREENSHOT_PREVIEW.inset * 2,
-  );
-  const screenshotSize = screenshotAspectRatio
-    ? previewContentWidth / previewContentHeight > screenshotAspectRatio
-      ? {
-          height: previewContentHeight,
-          width: previewContentHeight * screenshotAspectRatio,
-        }
-      : {
-          height: previewContentWidth / screenshotAspectRatio,
-          width: previewContentWidth,
-        }
-    : null;
-
-  useEffect(() => {
-    setScreenshotAspectRatio(null);
-  }, [selectedScreenshotUri]);
-
-  useLayoutEffect(() => {
-    if (
-      revealToken === null ||
-      preparedRevealTokenRef.current === revealToken
-    ) {
-      return;
-    }
-
-    revealAnimationRef.current?.stop();
-    if (revealFrameRef.current !== null) {
-      cancelAnimationFrame(revealFrameRef.current);
-      revealFrameRef.current = null;
-    }
-
-    preparedRevealTokenRef.current = revealToken;
-    screenshotOpacity.setValue(0);
-    screenshotScale.setValue(0.82);
-    screenshotTranslateY.setValue(8);
-    ctaOpacity.setValue(0);
-    ctaScale.setValue(0.92);
-    setIsCtaInteractive(false);
-  }, [
-    ctaOpacity,
-    ctaScale,
-    revealToken,
-    screenshotOpacity,
-    screenshotScale,
-    screenshotTranslateY,
-  ]);
-
-  useEffect(
-    () => () => {
-      revealAnimationRef.current?.stop();
-      if (revealFrameRef.current !== null) {
-        cancelAnimationFrame(revealFrameRef.current);
-      }
-    },
-    [],
-  );
-
-  const startUploadReveal = () => {
-    if (
-      revealToken === null ||
-      preparedRevealTokenRef.current !== revealToken ||
-      startedRevealTokenRef.current === revealToken
-    ) {
-      return;
-    }
-
-    startedRevealTokenRef.current = revealToken;
-    onRevealStarted(revealToken);
-
-    const screenshotLanding = Animated.parallel([
-      Animated.timing(screenshotOpacity, {
-        duration: 130,
-        toValue: 1,
-        useNativeDriver: true,
-      }),
-      Animated.spring(screenshotScale, {
-        friction: 9,
-        tension: 160,
-        toValue: 1,
-        useNativeDriver: true,
-      }),
-      Animated.spring(screenshotTranslateY, {
-        friction: 9,
-        tension: 160,
-        toValue: 0,
-        useNativeDriver: true,
-      }),
-    ]);
-    const ctaReveal = Animated.sequence([
-      Animated.delay(100),
-      Animated.parallel([
-        Animated.timing(ctaOpacity, {
-          duration: 160,
-          toValue: 1,
-          useNativeDriver: true,
-        }),
-        Animated.spring(ctaScale, {
-          friction: 12,
-          tension: 130,
-          toValue: 1,
-          useNativeDriver: true,
-        }),
-      ]),
-    ]);
-
-    const revealAnimation = Animated.parallel([screenshotLanding, ctaReveal]);
-    revealAnimationRef.current = revealAnimation;
-    revealAnimation.start(({ finished }) => {
-      if (finished) {
-        setIsCtaInteractive(true);
-      }
-    });
-  };
-
-  const handleCardLayout = ({ nativeEvent }: LayoutChangeEvent) => {
-    const { height, width } = nativeEvent.layout;
-
-    setCardSize((currentSize) =>
-      Math.abs(currentSize.height - height) < 0.5 &&
-      Math.abs(currentSize.width - width) < 0.5
-        ? currentSize
-        : { height, width },
-    );
-  };
-
-  return (
-    <View className="relative flex-1 overflow-hidden bg-[#080808] px-4 pt-4">
-      <LandingBackgroundGlow />
-      <View className="flex-row items-center justify-between">
-        <BackButton onPress={onBack} />
-
-        <Text style={styles.repliesHeaderTitle}>Upload Screenshot</Text>
-
-        <View className="h-9 w-9" />
-      </View>
-
-      <View className="mt-9 items-center">
-        <View
-          onLayout={handleCardLayout}
-          style={[
-            styles.landingCard,
-            styles.uploadSelectedCard,
-            { gap: layout.cardGap, padding: layout.padding, paddingBottom: 10 },
-          ]}
-        >
-          <LandingCardBottomGlow width={cardWidth} />
-          <LandingCardGradientBorder
-            height={cardSize.height}
-            width={cardWidth}
-          />
-
-          <View style={styles.uploadSelectedCardContent}>
-            <View style={styles.changeScreenshotButtonShadow}>
-              <Pressable
-                accessibilityLabel="Change Screenshot"
-                accessibilityRole="button"
-                className="relative self-center flex-row items-center justify-center gap-[9px] px-3"
-                onLayout={({ nativeEvent }) => {
-                  const { height, width } = nativeEvent.layout;
-
-                  setChangeScreenshotButtonSize((currentSize) =>
-                    Math.abs(currentSize.height - height) < 0.5 &&
-                    Math.abs(currentSize.width - width) < 0.5
-                      ? currentSize
-                      : { height, width },
-                  );
-                }}
-                onPress={onChangeScreenshot}
-                style={{ paddingVertical: 10 }}
-              >
-                {changeScreenshotButtonSize.height > 0 &&
-                changeScreenshotButtonSize.width > 0 ? (
-                  <NeutralGradientStroke {...changeScreenshotButtonSize} />
-                ) : null}
-                <Refresh color="#E5E5E5" size={17} />
-                <Text className="font-body text-[14px] font-semibold leading-[18px] text-neutral-200">
-                  Change Screenshot
-                </Text>
-              </Pressable>
-            </View>
-          </View>
-
-          <View
-            className="aspect-[288/332] w-full items-center justify-center overflow-hidden rounded-[20px] bg-[#101010]"
-            onLayout={({ nativeEvent }) => {
-              const { height, width } = nativeEvent.layout;
-
-              setPreviewSize((currentSize) =>
-                Math.abs(currentSize.height - height) < 0.5 &&
-                Math.abs(currentSize.width - width) < 0.5
-                  ? currentSize
-                  : { height, width },
-              );
-            }}
-            style={styles.uploadSelectedCardContent}
-          >
-            {selectedScreenshotUri ? (
-              <>
-                <Image
-                  accessibilityIgnoresInvertColors
-                  resizeMode="cover"
-                  source={require("./assets/images/uploadedscreenshotgraphic.png")}
-                  style={styles.uploadScreenshotBackground}
-                />
-                <View
-                  style={[
-                    styles.uploadScreenshotMask,
-                    screenshotSize
-                      ? {
-                          height: screenshotSize.height,
-                          width: screenshotSize.width,
-                        }
-                      : styles.uploadScreenshotMaskLoading,
-                  ]}
-                >
-                  <Animated.Image
-                    accessibilityIgnoresInvertColors
-                    onLoad={({ nativeEvent }) => {
-                      const { height, width } = nativeEvent.source;
-
-                      if (height > 0 && width > 0) {
-                        setScreenshotAspectRatio(width / height);
-                      }
-
-                      if (revealToken !== null) {
-                        revealFrameRef.current = requestAnimationFrame(() => {
-                          revealFrameRef.current = null;
-                          startUploadReveal();
-                        });
-                      }
-                    }}
-                    onError={startUploadReveal}
-                    resizeMode="contain"
-                    source={{ uri: selectedScreenshotUri }}
-                    style={[
-                      styles.uploadScreenshotImage,
-                      !screenshotSize && styles.uploadScreenshotImageLoading,
-                      {
-                        opacity: screenshotOpacity,
-                        transform: [
-                          { scale: screenshotScale },
-                          { translateY: screenshotTranslateY },
-                        ],
-                      },
-                    ]}
-                  />
-                </View>
-              </>
-            ) : (
-              <View className="h-full w-full items-center justify-center bg-[#101010] px-6">
-                <Text className="text-center font-bodyRegular text-[15px] leading-[20px] text-[#A1A1AA]">
-                  No screenshot selected
-                </Text>
-              </View>
-            )}
-          </View>
-
-          <View
-            pointerEvents="box-none"
-            style={[styles.uploadSelectedCardContent, styles.uploadSelectedCta]}
-          >
-            <Animated.View
-              pointerEvents={isCtaInteractive ? "auto" : "none"}
-              style={{
-                opacity: ctaOpacity,
-                transform: [{ scale: ctaScale }],
-              }}
-            >
-              <View
-                style={[
-                  styles.landingButtonShadow,
-                  { width: layout.contentWidth },
-                ]}
-              >
-                <Pressable
-                  accessibilityLabel="Check the vibe"
-                  accessibilityRole="button"
-                  onPress={() => {
-                    void Haptics.impactAsync(
-                      Haptics.ImpactFeedbackStyle.Light,
-                    ).catch(() => {});
-                    onCheckVibe();
-                  }}
-                  style={({ pressed }) => [
-                    styles.landingButton,
-                    pressed && styles.landingButtonPressed,
-                  ]}
-                >
-                  <LandingButtonSurface width={layout.contentWidth} />
-                  <View style={styles.landingButtonContent}>
-                    <Text style={styles.landingButtonText}>Check the vibe</Text>
-                    <ArrowRight color="#FFFFFF" size={20} />
-                  </View>
-                </Pressable>
-              </View>
-            </Animated.View>
-          </View>
-        </View>
-        {errorMessage ? (
-          <Text style={[styles.errorText, styles.uploadFlowError]}>
-            {errorMessage}
-          </Text>
-        ) : null}
-      </View>
-    </View>
-  );
-}
-
-function NeutralGradientStroke({
-  height,
-  width,
-}: {
-  height: number;
-  width: number;
-}) {
-  return (
-    <Svg
-      height={height}
-      pointerEvents="none"
-      style={styles.changeScreenshotGradientStroke}
-      viewBox={`0 0 ${width} ${height}`}
-      width={width}
-    >
-      <Defs>
-        <LinearGradient
-          id="change-screenshot-border-gradient"
-          x1="0%"
-          x2="0%"
-          y1="0%"
-          y2="100%"
-        >
-          <Stop offset="0%" stopColor="#525252" />
-          <Stop offset="100%" stopColor="#525252" stopOpacity="0" />
-        </LinearGradient>
-      </Defs>
-      <Rect
-        fill="#404040"
-        height={height - 1}
-        rx={(height - 1) / 2}
-        ry={(height - 1) / 2}
-        stroke="url(#change-screenshot-border-gradient)"
-        strokeWidth="1"
-        width={width - 1}
-        x={0.5}
-        y={0.5}
-      />
-    </Svg>
-  );
-}
-
-function VibeMetric({
-  icon,
-  label,
-  value,
-  variant,
-  isLast,
-  withMeter,
-}: {
-  icon: SolarIcon;
-  label: string;
-  value: string;
-  variant: MetricVariant;
-  isLast?: boolean;
-  withMeter?: boolean;
-}) {
-  const config = METRIC_VARIANTS[variant];
-
-  return (
-    <View style={[styles.metricRow, isLast && styles.metricRowLast]}>
-      <GlowIconContainer Icon={icon} variant={variant} />
-      <View style={styles.metricCopy}>
-        <Text style={styles.metricLabel}>{label}</Text>
-        <Text
-          style={[
-            styles.metricValue,
-            variant === "energy" && styles.metricValueBody,
-            { color: config.valueColor },
-          ]}
-        >
-          {value}
-        </Text>
-      </View>
-      {withMeter ? (
-        <View style={styles.meterTrack}>
-          <View style={styles.meterFill} />
-        </View>
-      ) : null}
-    </View>
-  );
-}
-
-function GlowIconContainer({
-  Icon,
-  variant,
-}: {
-  Icon: SolarIcon;
-  variant: MetricVariant;
-}) {
-  const config = METRIC_VARIANTS[variant];
-
-  return (
-    <View
-      style={[
-        styles.glowIconContainer,
-        { backgroundColor: config.backgroundColor },
-      ]}
-    >
-      <Svg
-        height="34"
-        pointerEvents="none"
-        style={styles.glowSvg}
-        viewBox="0 0 34 34"
-        width="34"
-      >
-        <Defs>
-          <Filter
-            height="280%"
-            id="blobBlurTopLeft"
-            width="280%"
-            x="-90%"
-            y="-90%"
-          >
-            <FeGaussianBlur stdDeviation="14" />
-          </Filter>
-          <Filter
-            height="280%"
-            id="blobBlurTopRight"
-            width="280%"
-            x="-90%"
-            y="-90%"
-          >
-            <FeGaussianBlur stdDeviation="14" />
-          </Filter>
-          <Filter
-            height="280%"
-            id="blobBlurBottom"
-            width="280%"
-            x="-90%"
-            y="-90%"
-          >
-            <FeGaussianBlur stdDeviation="16" />
-          </Filter>
-        </Defs>
-        <Ellipse
-          cx="2"
-          cy="7"
-          fill={config.blobColors[0]}
-          filter="url(#blobBlurTopLeft)"
-          rx="20"
-          ry="8"
-          transform="rotate(-16 2 7)"
-        />
-        <Ellipse
-          cx="31"
-          cy="10"
-          fill={config.blobColors[1]}
-          filter="url(#blobBlurTopRight)"
-          rx="20"
-          ry="8"
-          transform="rotate(18 31 10)"
-        />
-        <Ellipse
-          cx="15"
-          cy="33"
-          fill={config.blobColors[2]}
-          filter="url(#blobBlurBottom)"
-          rx="20"
-          ry="8"
-          transform="rotate(-10 15 33)"
-        />
-      </Svg>
-      <View style={styles.metricIconForeground}>
-        <Icon color={config.iconColor} size={20} />
-      </View>
-    </View>
-  );
-}
-
-function RepliesScreen({
-  isGeneratingReplies,
-  lastGeneratedReplyId,
-  onBack,
-  onRefreshReplies,
-  onToneChange,
-  replies,
-  replyError,
-  onDismissReplyError,
-  selectedScreenshotUri,
-  selectedTone,
-  vibeCheck,
-}: {
-  isGeneratingReplies: boolean;
-  lastGeneratedReplyId: string | null;
-  onBack: () => void;
-  onRefreshReplies: () => Promise<boolean>;
-  onToneChange: (tone: ReplyTone) => Promise<boolean>;
-  replies: SuggestedReply[];
-  replyError: ConversationFlowError | null;
-  onDismissReplyError: () => void;
-  selectedScreenshotUri: string | null;
-  selectedTone: ReplyTone;
-  vibeCheck: VibeCheck;
-}) {
-  const errorPresentation = replyError
-    ? getReplyErrorPresentation(replyError)
-    : null;
-  const scrollViewRef = useRef<ScrollView>(null);
-  const scrollOffsetRef = useRef(0);
-  const scrollViewportHeightRef = useRef(0);
-  const actionBarHeightRef = useRef(REPLIES_SCREEN.actionBarFallbackHeight);
-  const repliesConversationOffsetYRef = useRef<number | null>(null);
-  const repliesContentOffsetYRef = useRef<number | null>(null);
-  const pendingReplyLayoutRef = useRef<{
-    height: number;
-    y: number;
-  } | null>(null);
-  const [actionBarHeight, setActionBarHeight] = useState(
-    REPLIES_SCREEN.actionBarFallbackHeight,
-  );
-
-  const revealPendingReply = () => {
-    const layout = pendingReplyLayoutRef.current;
-    const repliesConversationOffsetY = repliesConversationOffsetYRef.current;
-    const repliesContentOffsetY = repliesContentOffsetYRef.current;
-    const visibleViewportHeight =
-      scrollViewportHeightRef.current -
-      actionBarHeightRef.current -
-      REPLIES_SCREEN.actionBarBottomOffset;
-
-    if (
-      !layout ||
-      repliesConversationOffsetY === null ||
-      repliesContentOffsetY === null ||
-      visibleViewportHeight <= 0
-    ) {
-      return;
-    }
-
-    const requiredOffset = Math.max(
-      0,
-      repliesConversationOffsetY +
-        repliesContentOffsetY +
-        layout.y +
-        layout.height +
-        REPLIES_SCREEN.revealGap -
-        visibleViewportHeight,
-    );
-
-    pendingReplyLayoutRef.current = null;
-
-    if (requiredOffset <= scrollOffsetRef.current + 2) {
-      return;
-    }
-
-    scrollOffsetRef.current = requiredOffset;
-    scrollViewRef.current?.scrollTo({ animated: true, y: requiredOffset });
-  };
-
-  const requestReplyReveal = (layout: { height: number; y: number }) => {
-    pendingReplyLayoutRef.current = layout;
-    requestAnimationFrame(revealPendingReply);
-  };
-
-  const handleActionBarLayout = (height: number) => {
-    const nextHeight = Math.ceil(height);
-
-    if (Math.abs(actionBarHeightRef.current - nextHeight) < 1) {
-      return;
-    }
-
-    actionBarHeightRef.current = nextHeight;
-    setActionBarHeight(nextHeight);
-    requestAnimationFrame(revealPendingReply);
-  };
-
-  return (
-    <View style={[styles.screen, styles.repliesScreen]}>
-      <RepliesBackgroundBlur />
-
-      <View style={styles.repliesHeader}>
-        <BackButton
-          accessibilityLabel="Go back to Vibe Check"
-          onPress={onBack}
-        />
-        <Text style={styles.repliesHeaderTitle}>Replies</Text>
-        <View style={styles.repliesHeaderSpacer} />
-      </View>
-
-      <ScrollView
-        bounces={false}
-        contentContainerStyle={[
-          styles.repliesScrollContent,
-          {
-            paddingBottom:
-              actionBarHeight +
-              REPLIES_SCREEN.actionBarBottomOffset +
-              REPLIES_SCREEN.actionBarScrollGap,
-          },
-        ]}
-        onLayout={(event) => {
-          scrollViewportHeightRef.current = event.nativeEvent.layout.height;
-          revealPendingReply();
-        }}
-        onScroll={(event) => {
-          scrollOffsetRef.current = event.nativeEvent.contentOffset.y;
-        }}
-        ref={scrollViewRef}
-        scrollEventThrottle={16}
-        showsVerticalScrollIndicator={false}
-      >
-        <View
-          onLayout={(event) => {
-            repliesConversationOffsetYRef.current = event.nativeEvent.layout.y;
-            revealPendingReply();
-          }}
-          style={styles.repliesConversation}
-        >
-          {selectedScreenshotUri ? (
-            <View style={styles.repliesScreenshotFrame}>
-              <Image
-                accessibilityIgnoresInvertColors
-                resizeMode="contain"
-                source={{ uri: selectedScreenshotUri }}
-                style={styles.repliesScreenshot}
-              />
-            </View>
-          ) : null}
-          <VibeCheckCard
-            presentation="inlineExpandable"
-            vibeCheck={vibeCheck}
-          />
-          <RepliesContent
-            isGenerating={isGeneratingReplies}
-            lastGeneratedReplyId={lastGeneratedReplyId}
-            onContentLayout={(layout) => {
-              repliesContentOffsetYRef.current = layout.y;
-              revealPendingReply();
-            }}
-            onRefreshReplies={onRefreshReplies}
-            onReplyLayout={requestReplyReveal}
-            onToneChange={onToneChange}
-            replies={replies}
-            selectedTone={selectedTone}
-            presentation="mainFeed"
-            showControls={false}
-            showTypingIndicator
-          />
-          {errorPresentation ? (
-            <InlineErrorCard
-              title={errorPresentation.title}
-              message={errorPresentation.message}
-              onPrimaryAction={
-                errorPresentation.dismiss
-                  ? onDismissReplyError
-                  : () => {
-                      void onRefreshReplies();
-                    }
-              }
-              primaryLabel={errorPresentation.primaryLabel}
-            />
-          ) : null}
-        </View>
-      </ScrollView>
-
-      <View
-        onLayout={(event) => {
-          handleActionBarLayout(event.nativeEvent.layout.height);
-        }}
-        style={styles.repliesActionBarShell}
-      >
-        <BlurView
-          blurReductionFactor={1}
-          experimentalBlurMethod={
-            Platform.OS === "android" ? "dimezisBlurView" : undefined
-          }
-          intensity={20}
-          pointerEvents="none"
-          style={styles.repliesActionBarBlur}
-          tint="dark"
-        />
-        <View pointerEvents="none" style={styles.repliesActionBarTint} />
-        <View style={styles.repliesActionBarContent}>
-          <ReplyActionBar
-            isGenerating={isGeneratingReplies}
-            onRefreshReplies={onRefreshReplies}
-            onToneChange={onToneChange}
-            selectedTone={selectedTone}
-          />
-        </View>
-      </View>
-    </View>
-  );
-}
-
-function RepliesBackgroundBlur() {
-  const { width: viewportWidth } = useWindowDimensions();
-
-  return (
-    <View
-      pointerEvents="none"
-      style={[
-        styles.repliesBackgroundBlur,
-        {
-          left: (viewportWidth - REPLIES_BACKGROUND_BLUR.ellipse.width) / 2,
-        },
-      ]}
-    >
-      <Svg
-        height={REPLIES_BACKGROUND_BLUR_CANVAS.height}
-        pointerEvents="none"
-        style={styles.repliesBackgroundBlurSvg}
-        width={REPLIES_BACKGROUND_BLUR_CANVAS.width}
-      >
-        <Defs>
-          <Filter
-            filterUnits="userSpaceOnUse"
-            height={REPLIES_BACKGROUND_BLUR_CANVAS.height}
-            id="replies-background-blur"
-            primitiveUnits="userSpaceOnUse"
-            width={REPLIES_BACKGROUND_BLUR_CANVAS.width}
-            x={0}
-            y={0}
-          >
-            <FeGaussianBlur
-              stdDeviation={REPLIES_BACKGROUND_BLUR.stdDeviation}
-            />
-          </Filter>
-        </Defs>
-        <Ellipse
-          cx={REPLIES_BACKGROUND_BLUR_CANVAS.x}
-          cy={REPLIES_BACKGROUND_BLUR_CANVAS.y}
-          fill={REPLIES_SCREEN.indigo950}
-          filter="url(#replies-background-blur)"
-          rx={REPLIES_BACKGROUND_BLUR.ellipse.width / 2}
-          ry={REPLIES_BACKGROUND_BLUR.ellipse.height / 2}
-        />
-      </Svg>
-    </View>
-  );
-}
-
-function ReplyCard({
-  copied,
-  onCopy,
-  recommended,
-  reply,
-}: {
-  copied: boolean;
-  onCopy: () => void;
-  recommended: boolean;
-  reply: SuggestedReply;
-}) {
-  return (
-    <View
-      style={[styles.replyCard, recommended && styles.recommendedReplyCard]}
-    >
-      {recommended ? (
-        <View style={styles.recommendedBadge}>
-          <StarsMinimalistic color="#4D8CFF" size={14} />
-          <Text style={styles.recommendedBadgeText}>Recommended</Text>
-        </View>
-      ) : null}
-
-      <View
-        style={[
-          styles.replyCardBody,
-          !recommended && styles.replyCardBodySecondary,
-        ]}
-      >
-        <Text style={styles.replyText}>{reply.text}</Text>
-
-        {recommended && reply.whyItWorks ? (
-          <View style={styles.whyItWorks}>
-            <Text style={styles.whyItWorksTitle}>Why it works:</Text>
-            <Text style={styles.whyItWorksText}>{reply.whyItWorks}</Text>
-          </View>
-        ) : null}
-      </View>
-
-      <TouchableOpacity
-        activeOpacity={0.88}
-        accessibilityRole="button"
-        accessibilityLabel="Copy reply"
-        onPress={onCopy}
-        style={styles.copyButton}
-      >
-        {copied ? (
-          <CheckCircle color={COLORS.white} size={16} />
-        ) : (
-          <Copy color={COLORS.white} size={16} />
-        )}
-        <Text style={styles.copyButtonText}>{copied ? "Copied" : "Copy"}</Text>
-      </TouchableOpacity>
-    </View>
-  );
-}
-
-function ToneBottomSheet({
-  onClose,
-  onSelect,
-  selectedTone,
-  visible,
-}: {
-  onClose: () => void;
-  onSelect: (tone: ReplyTone) => void;
-  selectedTone: ReplyTone;
-  visible: boolean;
-}) {
-  return (
-    <Modal
-      animationType="slide"
-      onRequestClose={onClose}
-      transparent
-      visible={visible}
-    >
-      <Pressable
-        accessibilityRole="button"
-        onPress={onClose}
-        style={styles.sheetBackdrop}
-      >
-        <Pressable style={styles.sheetPanel}>
-          <View style={styles.sheetHandle} />
-          <Text style={styles.sheetTitle}>Choose tone</Text>
-          <View style={styles.toneOptions}>
-            {TONE_OPTIONS.map((option) => {
-              const selected = option.value === selectedTone;
-
-              return (
-                <TouchableOpacity
-                  activeOpacity={0.88}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected }}
-                  key={option.value}
-                  onPress={() => onSelect(option.value)}
-                  style={[
-                    styles.toneOption,
-                    selected && styles.toneOptionSelected,
-                  ]}
-                >
-                  <View style={styles.toneOptionLeft}>
-                    <Text style={styles.toneOptionEmoji}>{option.emoji}</Text>
-                    <Text
-                      numberOfLines={1}
-                      style={[
-                        styles.toneOptionText,
-                        selected && styles.toneOptionTextSelected,
-                      ]}
-                    >
-                      {option.label}
-                    </Text>
-                  </View>
-                  <View style={styles.toneOptionCheckSlot}>
-                    {selected ? (
-                      <CheckCircle color={COLORS.blue} size={21} />
-                    ) : null}
-                  </View>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        </Pressable>
-      </Pressable>
-    </Modal>
-  );
-}
-
 const styles = StyleSheet.create({
-  changeScreenshotButtonShadow: {
-    alignSelf: "center",
-    backgroundColor: "#404040",
-    borderRadius: 999,
-    elevation: 4,
-    overflow: "visible",
-    shadowColor: "#000000",
-    shadowOffset: { height: 4, width: 0 },
-    shadowOpacity: 0.5,
-    shadowRadius: 4,
-  },
-  changeScreenshotGradientStroke: {
-    left: 0,
-    position: "absolute",
-    top: 0,
-  },
   safeArea: {
-    flex: 1,
-    backgroundColor: COLORS.background,
-  },
-  landingBackgroundGlow: {
-    position: "absolute",
-  },
-  landingBody: {
-    color: "#D4D4D4",
-    fontFamily: FONTS.displayMedium,
-    fontSize: 14,
-    fontWeight: "500",
-    lineHeight: 17,
-    maxWidth: 288,
-  },
-  landingButton: {
-    alignItems: "center",
-    backgroundColor: COLORS.indigo800,
-    borderRadius: LANDING_BUTTON.borderRadius,
-    flex: 1,
-    justifyContent: "center",
-    overflow: "hidden",
-    position: "relative",
-    width: "100%",
-  },
-  chooseScreenshotButton: {
-    backgroundColor: "#1D4ED8",
-  },
-  chooseScreenshotButtonShadow: {
-    backgroundColor: "#1D4ED8",
-  },
-  landingButtonShadow: {
-    backgroundColor: COLORS.indigo800,
-    borderRadius: LANDING_BUTTON.borderRadius,
-    elevation: 8,
-    flexShrink: 0,
-    height: LANDING_BUTTON.height,
-    maxWidth: "100%",
-    overflow: "visible",
-    shadowColor: LANDING_BUTTON_SHADOW.color,
-    shadowOffset: { height: LANDING_BUTTON_SHADOW.offsetY, width: 0 },
-    shadowOpacity: LANDING_BUTTON_SHADOW.opacity,
-    shadowRadius: LANDING_BUTTON_SHADOW.radius,
-    width: LANDING_BUTTON.width,
-  },
-  landingButtonContent: {
-    ...StyleSheet.absoluteFillObject,
-    alignItems: "center",
-    flexDirection: "row",
-    gap: 6,
-    justifyContent: "center",
-    zIndex: 2,
-  },
-  landingButtonPressed: {
-    opacity: 0.86,
-    transform: [{ scale: 0.99 }],
-  },
-  landingButtonText: {
-    color: "#FFFFFF",
-    fontFamily: FONTS.display,
-    fontSize: 20,
-    fontWeight: "600",
-    lineHeight: 25,
-  },
-  landingCard: {
-    backgroundColor: "#171717",
-    borderRadius: 20,
-    maxWidth: 328,
-    overflow: "hidden",
-    position: "relative",
-    shadowColor: "#4338CA",
-    shadowOffset: { height: 7, width: 0 },
-    shadowOpacity: 0.2,
-    shadowRadius: 12,
-    width: "100%",
-  },
-  landingCardBottomGlow: {
-    position: "absolute",
-    zIndex: 0,
-  },
-  landingCardContent: {
-    position: "relative",
-    width: "100%",
-    zIndex: 5,
-  },
-  landingCardGradientBorder: {
-    left: 0,
-    position: "absolute",
-    top: 0,
-    zIndex: 4,
-  },
-  landingContent: {
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 16,
-    position: "relative",
-    width: "100%",
-  },
-  landingCopy: {
-    paddingHorizontal: 8,
-  },
-  landingHeader: {
-    alignItems: "center",
-    height: 60,
-    justifyContent: "center",
-    paddingHorizontal: 16,
-    width: "100%",
-  },
-  landingHero: {
-    backgroundColor: "#0D0D0D",
-    borderRadius: 20,
-    overflow: "hidden",
-    position: "relative",
-    width: "100%",
-    zIndex: 1,
-  },
-  landingHeroBaseImage: {
-    height: "100%",
-    width: "100%",
-  },
-  landingLogo: {
-    color: COLORS.blue,
-    fontFamily: FONTS.display,
-    fontSize: 20,
-    fontWeight: "700",
-    lineHeight: 24,
-  },
-  landingScreen: {
-    alignItems: "center",
-    backgroundColor: COLORS.background,
-    flex: 1,
-    overflow: "hidden",
-    position: "relative",
-  },
-  landingTitle: {
-    color: "#FAFAFA",
-    fontFamily: FONTS.display,
-    fontSize: 18,
-    fontWeight: "600",
-    lineHeight: 22,
-  },
-  loadingScreen: {
     flex: 1,
     backgroundColor: COLORS.background,
   },
@@ -2404,566 +791,5 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     lineHeight: 34,
     textAlign: "center",
-  },
-  screen: {
-    flex: 1,
-    backgroundColor: COLORS.background,
-    paddingHorizontal: 16,
-    paddingTop: 8,
-  },
-  logo: {
-    color: COLORS.blue,
-    fontFamily: FONTS.display,
-    fontSize: 24,
-    fontWeight: "700",
-    lineHeight: 30,
-    textAlign: "center",
-  },
-  heroImage: {
-    alignSelf: "center",
-    height: 405,
-    marginTop: 36,
-    width: "100%",
-  },
-  uploadSection: {
-    gap: 14,
-    marginTop: 14,
-  },
-  uploadSelectedCard: {
-    overflow: "hidden",
-  },
-  uploadSelectedCardContent: {
-    position: "relative",
-    zIndex: 5,
-  },
-  uploadSelectedCta: {
-    zIndex: 5,
-  },
-  uploadFlowError: {
-    marginTop: 12,
-    maxWidth: 328,
-    textAlign: "center",
-  },
-  uploadScreenshotBackground: {
-    ...StyleSheet.absoluteFillObject,
-    height: "100%",
-    width: "100%",
-  },
-  uploadScreenshotImage: {
-    height: "100%",
-    width: "100%",
-  },
-  uploadScreenshotImageLoading: {
-    opacity: 0,
-  },
-  uploadScreenshotMask: {
-    borderRadius: UPLOAD_SCREENSHOT_PREVIEW.screenshotRadius,
-    overflow: "hidden",
-  },
-  uploadScreenshotMaskLoading: {
-    height: "100%",
-    width: "100%",
-  },
-  sectionTitle: {
-    color: COLORS.blue,
-    fontFamily: FONTS.display,
-    fontSize: 27,
-    fontWeight: "700",
-    lineHeight: 33,
-  },
-  errorText: {
-    color: COLORS.red,
-    fontFamily: FONTS.bodyRegular,
-    fontSize: 14,
-    lineHeight: 19,
-  },
-  uploadButton: {
-    alignItems: "center",
-    backgroundColor: COLORS.panel,
-    borderColor: COLORS.border,
-    borderRadius: 18,
-    borderStyle: "dashed",
-    borderWidth: 1,
-    height: 160,
-    justifyContent: "center",
-    overflow: "hidden",
-  },
-  uploadEmptyState: {
-    alignItems: "center",
-    gap: 16,
-    justifyContent: "center",
-  },
-  uploadText: {
-    color: COLORS.white,
-    fontFamily: FONTS.body,
-    fontSize: 18,
-    fontWeight: "600",
-    lineHeight: 24,
-    textAlign: "center",
-  },
-  uploadSubtext: {
-    color: COLORS.muted,
-    fontFamily: FONTS.body,
-    fontSize: 15,
-    fontWeight: "500",
-    lineHeight: 20,
-    marginTop: 2,
-    textAlign: "center",
-  },
-  plusButton: {
-    alignItems: "center",
-    borderColor: COLORS.white,
-    borderRadius: 7,
-    borderWidth: 1,
-    height: 21,
-    justifyContent: "center",
-    width: 21,
-  },
-  plusText: {
-    color: COLORS.white,
-    fontFamily: FONTS.body,
-    fontSize: 18,
-    fontWeight: "500",
-    lineHeight: 20,
-  },
-  selectedPreview: {
-    height: "100%",
-    justifyContent: "center",
-    width: "100%",
-  },
-  selectedImage: {
-    opacity: 0.44,
-  },
-  selectedOverlay: {
-    alignItems: "center",
-    backgroundColor: "rgba(0, 0, 0, 0.42)",
-    flex: 1,
-    justifyContent: "center",
-  },
-  vibeHeader: {
-    alignItems: "center",
-    flexDirection: "row",
-    justifyContent: "space-between",
-  },
-  backButton: {
-    alignItems: "center",
-    height: 36,
-    justifyContent: "center",
-    width: 36,
-  },
-  vibeCard: {
-    backgroundColor: COLORS.panelRaised,
-    borderRadius: 12,
-    gap: 0,
-    padding: 10,
-  },
-  vibeCardTitleRow: {
-    alignItems: "center",
-    flexDirection: "row",
-    gap: 12,
-    justifyContent: "space-between",
-    marginBottom: 4,
-  },
-  vibeCardTitle: {
-    color: COLORS.blue,
-    fontFamily: FONTS.display,
-    fontSize: 26,
-    fontWeight: "700",
-    lineHeight: 32,
-  },
-  vibeSummaryText: {
-    color: COLORS.white,
-    fontFamily: FONTS.body,
-    fontSize: 15,
-    fontWeight: "500",
-    lineHeight: 21,
-    marginBottom: 6,
-  },
-  metricRow: {
-    alignItems: "center",
-    borderBottomColor: "#29292E",
-    borderBottomWidth: 1,
-    flexDirection: "row",
-    gap: 12,
-    minHeight: 67,
-    paddingHorizontal: 0,
-    paddingVertical: 8,
-  },
-  metricRowLast: {
-    borderBottomWidth: 0,
-  },
-  glowIconContainer: {
-    backgroundColor: "#062F2C",
-    borderRadius: 10,
-    height: 34,
-    overflow: "hidden",
-    position: "relative",
-    width: 34,
-  },
-  glowSvg: {
-    height: 34,
-    left: 0,
-    position: "absolute",
-    top: 0,
-    width: 34,
-  },
-  metricIconForeground: {
-    alignItems: "center",
-    height: "100%",
-    justifyContent: "center",
-    position: "relative",
-    width: "100%",
-    zIndex: 2,
-  },
-  metricCopy: {
-    flex: 1,
-  },
-  metricLabel: {
-    color: "#C9C9CF",
-    fontFamily: FONTS.bodyRegular,
-    fontSize: 13,
-    lineHeight: 17,
-  },
-  metricValue: {
-    fontFamily: FONTS.display,
-    fontSize: 18,
-    fontWeight: "700",
-    lineHeight: 22,
-  },
-  metricValueBody: {
-    fontFamily: FONTS.body,
-    fontSize: 16,
-    fontWeight: "600",
-    lineHeight: 21,
-  },
-  meterTrack: {
-    backgroundColor: "#56565C",
-    borderRadius: 999,
-    height: 6,
-    overflow: "hidden",
-    width: 110,
-  },
-  meterFill: {
-    backgroundColor: COLORS.purple,
-    borderRadius: 999,
-    height: "100%",
-    width: "50%",
-  },
-  repliesScreen: {
-    overflow: "hidden",
-    paddingHorizontal: 0,
-    paddingTop: 0,
-    position: "relative",
-  },
-  repliesHeader: {
-    alignItems: "center",
-    flexDirection: "row",
-    height: 60,
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 4,
-    zIndex: 1,
-  },
-  repliesHeaderTitle: {
-    color: COLORS.blue,
-    fontFamily: FONTS.display,
-    fontSize: 20,
-    fontWeight: "700",
-    lineHeight: 24,
-    textAlign: "center",
-  },
-  repliesHeaderSpacer: {
-    height: 36,
-    width: 36,
-  },
-  repliesBackgroundBlur: {
-    height: REPLIES_BACKGROUND_BLUR.ellipse.height,
-    position: "absolute",
-    top: REPLIES_BACKGROUND_BLUR.ellipse.top,
-    width: REPLIES_BACKGROUND_BLUR.ellipse.width,
-  },
-  repliesBackgroundBlurSvg: {
-    left: -REPLIES_BACKGROUND_BLUR.filterPadding,
-    position: "absolute",
-    top: -REPLIES_BACKGROUND_BLUR.filterPadding,
-  },
-  repliesScrollContent: {
-    alignItems: "center",
-    paddingHorizontal: 16,
-    paddingTop: 20,
-  },
-  repliesConversation: {
-    gap: 8,
-    width: "100%",
-  },
-  repliesScreenshotFrame: {
-    alignSelf: "center",
-    backgroundColor: "#171717",
-    borderRadius: 11,
-    height: 182,
-    overflow: "hidden",
-    width: 84,
-  },
-  repliesScreenshot: {
-    height: "100%",
-    width: "100%",
-  },
-  repliesActionBarShell: {
-    alignSelf: "center",
-    borderRadius: 30,
-    bottom: REPLIES_SCREEN.actionBarBottomOffset,
-    elevation: 6,
-    overflow: "hidden",
-    padding: 8,
-    position: "absolute",
-    shadowColor: "#000000",
-    shadowOffset: { height: 4, width: 0 },
-    shadowOpacity: 0.2,
-    shadowRadius: 6,
-    width: 332,
-    zIndex: 2,
-  },
-  repliesActionBarBlur: {
-    ...StyleSheet.absoluteFillObject,
-  },
-  repliesActionBarTint: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: "rgba(38, 38, 38, 0.50)",
-  },
-  repliesActionBarContent: {
-    position: "relative",
-    width: "100%",
-    zIndex: 1,
-  },
-  repliesControlsRow: {
-    alignItems: "center",
-    flexDirection: "row",
-    gap: 12,
-    width: "100%",
-  },
-  toneSelector: {
-    alignItems: "center",
-    alignSelf: "flex-start",
-    borderColor: "#B7B7BE",
-    borderRadius: 999,
-    borderWidth: 1,
-    flexShrink: 0,
-    flexDirection: "row",
-    gap: 9,
-    height: 40,
-    justifyContent: "center",
-    paddingHorizontal: 22,
-    width: 190,
-  },
-  toneSelectorText: {
-    color: "#E5E5E5",
-    fontFamily: FONTS.bodyRegular,
-    fontSize: 13,
-    lineHeight: 17,
-    minWidth: 0,
-  },
-  replyCards: {
-    gap: 14,
-    width: "100%",
-  },
-  repliesLoadingCard: {
-    alignItems: "center",
-    backgroundColor: "#151515",
-    borderColor: "#2B2B2F",
-    borderRadius: 20,
-    borderWidth: 1,
-    gap: 12,
-    minHeight: 164,
-    justifyContent: "center",
-    padding: 20,
-    width: "100%",
-  },
-  repliesLoadingText: {
-    color: "#D6D6DB",
-    fontFamily: FONTS.body,
-    fontSize: 16,
-    fontWeight: "600",
-    lineHeight: 21,
-  },
-  replyCard: {
-    backgroundColor: "#151515",
-    borderColor: "#2B2B2F",
-    borderRadius: 12,
-    borderWidth: 1,
-    padding: 10,
-    width: "100%",
-  },
-  recommendedReplyCard: {
-    backgroundColor: "#0C111D",
-    borderColor: COLORS.blue,
-    borderWidth: 1,
-  },
-  recommendedBadge: {
-    alignItems: "center",
-    alignSelf: "flex-start",
-    backgroundColor: "#15265E",
-    borderRadius: 999,
-    flexDirection: "row",
-    gap: 5,
-    height: 22,
-    paddingHorizontal: 10,
-  },
-  recommendedBadgeText: {
-    color: "#4D8CFF",
-    fontFamily: FONTS.bodyRegular,
-    fontSize: 12,
-    fontWeight: "400",
-    lineHeight: 15,
-  },
-  replyCardBody: {
-    gap: 22,
-    paddingHorizontal: 22,
-    paddingTop: 22,
-  },
-  replyCardBodySecondary: {
-    gap: 0,
-    paddingBottom: 18,
-    paddingTop: 26,
-  },
-  replyText: {
-    color: COLORS.white,
-    fontFamily: FONTS.display,
-    fontSize: 23,
-    fontWeight: "700",
-    lineHeight: 30,
-  },
-  whyItWorks: {
-    gap: 2,
-  },
-  whyItWorksTitle: {
-    color: "#D6D6DB",
-    fontFamily: FONTS.body,
-    fontSize: 14,
-    fontWeight: "600",
-    lineHeight: 17,
-  },
-  whyItWorksText: {
-    color: "#D6D6DB",
-    fontFamily: FONTS.bodyRegular,
-    fontSize: 13,
-    lineHeight: 16,
-  },
-  copyButton: {
-    alignItems: "center",
-    backgroundColor: COLORS.blue,
-    borderRadius: 999,
-    flexDirection: "row",
-    gap: 10,
-    height: 48,
-    justifyContent: "center",
-    marginTop: 26,
-    width: "100%",
-  },
-  copyButtonText: {
-    color: COLORS.white,
-    fontFamily: FONTS.body,
-    fontSize: 19,
-    fontWeight: "600",
-    lineHeight: 24,
-  },
-  newRepliesButton: {
-    alignItems: "center",
-    backgroundColor: "#454545",
-    borderRadius: 999,
-    flex: 1,
-    flexDirection: "row",
-    gap: 8,
-    height: 40,
-    justifyContent: "center",
-  },
-  newRepliesButtonText: {
-    color: COLORS.white,
-    fontFamily: FONTS.body,
-    fontSize: 16,
-    fontWeight: "600",
-    lineHeight: 20,
-  },
-  sheetBackdrop: {
-    backgroundColor: "rgba(0, 0, 0, 0.58)",
-    flex: 1,
-    justifyContent: "flex-end",
-  },
-  sheetPanel: {
-    alignItems: "stretch",
-    backgroundColor: "#111113",
-    borderTopColor: "#2B2B2F",
-    borderTopLeftRadius: 26,
-    borderTopRightRadius: 26,
-    borderTopWidth: 1,
-    gap: 18,
-    paddingBottom: 34,
-    paddingHorizontal: 20,
-    paddingTop: 12,
-  },
-  sheetHandle: {
-    alignSelf: "center",
-    backgroundColor: "#4A4A50",
-    borderRadius: 999,
-    height: 5,
-    width: 48,
-  },
-  sheetTitle: {
-    color: COLORS.white,
-    fontFamily: FONTS.display,
-    fontSize: 24,
-    fontWeight: "700",
-    lineHeight: 30,
-    textAlign: "center",
-  },
-  toneOptions: {
-    gap: 12,
-    width: "100%",
-  },
-  toneOption: {
-    alignItems: "center",
-    backgroundColor: "#18181B",
-    borderColor: "#2B2B2F",
-    borderRadius: 18,
-    borderWidth: 1,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    minHeight: 64,
-    paddingHorizontal: 24,
-    width: "100%",
-  },
-  toneOptionSelected: {
-    backgroundColor: "#0C1427",
-    borderColor: COLORS.blue,
-  },
-  toneOptionLeft: {
-    alignItems: "center",
-    flex: 1,
-    flexDirection: "row",
-    gap: 12,
-    minWidth: 0,
-  },
-  toneOptionEmoji: {
-    fontSize: 20,
-    lineHeight: 24,
-    textAlign: "center",
-    width: 24,
-  },
-  toneOptionText: {
-    color: "rgba(255, 255, 255, 0.92)",
-    flex: 1,
-    fontFamily: FONTS.body,
-    fontSize: 18,
-    fontWeight: "600",
-    lineHeight: 24,
-    minWidth: 0,
-  },
-  toneOptionTextSelected: {
-    color: "#6EA0FF",
-  },
-  toneOptionCheckSlot: {
-    alignItems: "center",
-    justifyContent: "center",
-    marginLeft: 12,
-    width: 24,
   },
 });

@@ -1,14 +1,14 @@
-# Wingr Design System
+# WiNGR Design System
 
-Wingr is a mobile-first dating conversation assistant with a dark, premium, chat-native interface.
+WiNGR is a mobile-first dating conversation assistant with a dark, premium, chat-native interface.
 
-Use the reference screenshots as the visual source of truth. Do not invent a new style. This file defines the visual rules Codex should follow when building screens and components.
+The source of truth is the "Wingr" Figma file (`xw89LamhUSSdkhrTDFuyBQ`). The values in Figma are mirrored in `theme/` (colours, type, spacing, tones). Use the tokens from `theme/` in code, never raw values, and add a token when the design introduces a new one. This file explains the rules behind the tokens.
 
 ---
 
-## 1. Brand Feel
+## 1. Brand feel
 
-Wingr should feel:
+WiNGR should feel:
 
 - Premium
 - Dark
@@ -19,465 +19,187 @@ Wingr should feel:
 - Slightly playful
 - Fast and focused
 
-Wingr should not feel:
+WiNGR should not feel:
 
 - Like a generic AI chatbot
 - Like a SaaS dashboard
 - Like a dating coach blog
 - Like a childish Gen Z toy
-- Overly colorful
+- Overly colourful
 - Overly gamified
 - Overly animated
 
-The UI should feel like a polished consumer mobile app.
+---
+
+## 2. Colours (`theme/colors.ts`)
+
+- App background: `colors.background` (`#080808`) on every screen.
+- Primary blue: `colors.primaryBlue` (`#1970FD`) for primary buttons, selected states, the recommended reply and key accents. Never swap it for a Tailwind blue.
+- Text and surfaces use Tailwind's **neutral** scale (`neutral50` to `neutral950`). The older stone palette is gone.
+  - `white` / `neutral50`: titles and active labels (for example the selected tab).
+  - `neutral300`: body text and inactive tab labels.
+  - `neutral400` / `neutral500`: secondary text, timestamps, metadata.
+  - `neutral800` / `neutral900`: card surfaces and borders.
+- Accent colours (amber, teal, blue, indigo, red, green) come from Tailwind and are used only through the tone styles, the Vibe Check metrics and error states.
+- Fills that Figma draws as raw rgba values (dialog backdrop, card shadow, selected tone row, the Vibe Check border) live in `surfaces`.
+
+Only tokens the app uses are kept in `colors.ts`. Remove a token when its last use goes.
 
 ---
 
-## 2. Core Colors
+## 3. Reply tones (`theme/tones.ts`)
 
-Use these custom colors:
+There are three tones. The wire value sent to the backend stays the same; only the label is shown.
 
-- App background: `#080808`
-- Primary blue: `#1970FD`
+| Wire value | Label | Emoji | Accent |
+|---|---|---|---|
+| `playful` | Playful | 🔥 | amber |
+| `casualSmallTalk` | Casual | 😊 | teal |
+| `direct` | Bold | 🎯 | blue |
 
-Use `#080808` as the background across all screens.
-
-Use `#1970FD` for:
-
-- Main screen titles
-- Primary CTA buttons
-- Active/selected states
-- Recommended reply card border
-- Important badges
-- Primary icon accents
-
-Do not replace the primary blue with Tailwind blue.
+Each tone has a tinted chip, a 1 px card border at 10 % of the tone colour and a soft glow behind the reply card. Only the Bold chip has a border.
 
 ---
 
-## 3. Tailwind Color Rules
+## 4. Layout (`theme/layout.ts`)
 
-Use Tailwind colors for everything else.
+- Figma frames are 360 × 852. Every screen uses a 16 px page gutter (`layout.pageGutter`).
+- **Flexbox first.** Never scale the UI by `width / 360`. Type sizes, button heights and touch targets stay the same on every phone; layouts adapt through flex, `aspectRatio`, `maxHeight`, `ScrollView` and safe areas.
+- Breakpoints only where flex cannot solve it, mainly for small iPhones: `useBreakpoints()` (`compactWidth` below 360 pt, `compactHeight` below 700 pt).
+- Spacing scale: 4, 6, 8, 10, 12, 16, 20 (`spacing.xxs` to `spacing.xxl`).
+- Radii: 12, 14, 20 and 30 for pills (`radii`).
+- Header height is 60 pt; the screenshot stage uses the 328 × 394 aspect ratio.
 
-Use Tailwind neutral colors for:
+### Floating bars
 
-- Text
-- Cards
-- Borders
-- Secondary buttons
-- Muted UI
-- Timestamps
-- Dividers
+The tab bar and the action bars on Get Replies and Get Openers float above the content at the same height. Always place them with `useFloatingBarBottom()` (`components/FloatingBar.tsx`):
 
-Recommended mapping:
+- `display`: the distance from the bottom of the display. It is 4 pt into the home-indicator area, and never less than 16 pt on phones without one.
+- `screen`: the same position measured from the bottom of a screen that ends above the home indicator (iOS `SafeAreaView`).
 
-- `neutral-50`: Primary/high-contrast text
-- `neutral-100`: Strong text
-- `neutral-200`: Section titles and important body text
-- `neutral-300`: Default body text
-- `neutral-400`: Secondary body text
-- `neutral-500`: Metadata, timestamps, subtle labels
-- `neutral-700`: Secondary action buttons
-- `neutral-800`: Borders and dividers
-- `neutral-900`: Main card surfaces
-- `neutral-950`: Deep surfaces
-
-Use secondary buttons with `neutral-700`.
+Screens that clip their content (`overflow: hidden`) must keep the floating bar outside the clipped view.
 
 ---
 
-## 4. Layout
+## 5. Typography (`theme/typography.ts`)
 
-Wingr is mobile-first only.
+Two families, registered in `App.tsx`:
 
-Design for 320px–390px wide screens.
+- **Clash Display** (`display`, `displayMedium`): headings, button labels, reply text, the loading chat and metric values.
+- **Uncut Sans** (`body`, `bodyRegular`, `bodySemibold`, `bodyBold`): body text and labels.
 
-Use:
+Styles from Figma:
 
-- Single-column layout
-- Default horizontal screen padding: `20px`
-- Dense but not cramped spacing
-- Stacked cards and sections
-- Minimal empty space
+| Token | Family | Size | Weight | Use |
+|---|---|---|---|---|
+| `h1` | Clash Display | 24 | 600 | Screen titles |
+| `h2` | Clash Display | 16 | 700 | Section titles |
+| `body` | Uncut Sans Medium | 15 | | Body text |
+| `titleSemibold16` | Clash Display | 16 | 600 | Header title, metric values |
+| `buttonLabel14` | Clash Display | 14 | 600 | Buttons |
+| `replyText`, `chatMessage` | Clash Display | 22 | 600 | Reply cards, loading chat |
+| `timestamp` | Clash Display | 12 | 400 | Timestamps |
+| `summaryMedium16` | Clash Display Medium | 16 | | Vibe Check summary |
+| `metricLabel` | Clash Display Medium | 14 | | Vibe Check metric titles |
 
-Spacing rhythm:
-
-- `8px`: tiny gaps
-- `12px`: related elements
-- `16px`: compact card spacing
-- `20px`: standard card padding / section spacing
-- `24px`: larger separation
-- `32px`: major screen separation
-
----
-
-## 5. Typography
-
-Use brand fonts if installed. Otherwise use system font fallback.
-
-Typography should feel:
-
-- Bold where it matters
-- Compact
-- High contrast
-- Mobile-native
-- Clean and readable
-
-Recommended sizing:
-
-- Screen title: `24–28px`, bold, primary blue, centered
-- Section title: `17–22px`, semibold/bold
-- Card title: `15–17px`, semibold
-- Body text: `14–16px`
-- Metadata/timestamps: `11–13px`, muted
-
-Avoid oversized marketing-style typography inside the app.
+Figma line heights are 100 %, so no line height is set unless a design asks for one. Avoid marketing-sized type inside the app.
 
 ---
 
-## 6. Header
+## 6. Navigation
 
-Header structure:
-
-- Back arrow on the left
-- Centered screen title
-- Optional empty right side for balance
-
-Back icon:
-
-- White or `neutral-200`
-- Simple and minimal
-- Not inside a heavy button
-
-Title:
-
-- Center aligned
-- `#1970FD`
-- Bold
+- **Tab bar** (`components/TabBar.tsx`): Home, Openers and Replies. Where Liquid Glass is available it is the native UIKit tab bar (`modules/wingr-tab-bar`); elsewhere a drawn fallback with the same look is used.
+  - Labels are 6 pt below the icon.
+  - Inactive: Uncut Sans Medium, `neutral300`.
+  - Active: Uncut Sans Bold, white.
+- **Header** (`ScreenHeader`, `HeaderBackButton`): back button on the left, centred title, optional More button on the right.
+- **More sheet** (`HomeMoreSheet`): feedback ("Let us know"), Terms of Service, Privacy Policy, Contact Support, Restore Purchases, Withdraw AI Consent and Delete Account.
 
 ---
 
-## 7. UI Primitives
+## 7. Components
 
-### Cards
+Reuse these before building something new:
 
-Default card style:
+| Component | Use |
+|---|---|
+| `ActionButton` | Primary and secondary pill buttons |
+| `FloatingBar` | The floating action bar at the bottom of a flow |
+| `BottomSheet`, `FloatingSheet` | Sheets (tone picker, More) |
+| `DialogModal` | Light popup card over a blurred backdrop (errors, tips, consent) |
+| `FittedScreenshot`, `ScreenshotFrame`, `StageColumn` | Showing the chosen screenshot |
+| `ScreenshotPreviewModal` | Full-screen screenshot preview |
+| `WingrTypingBubble`, `TypingDots` | The loading chat |
+| `GlowEllipse` | Tone glow behind reply cards |
+| `RevealText`, `FadeInImage` | Entrance animations |
+| `components/conversation/*` | Vibe Check, reply cards, The Angle, opener cards |
 
-- Surface: `neutral-900` or `neutral-950`
-- Border: `neutral-800`
-- Radius: `20–24px`
-- Padding: `16–20px`
-
-Cards should feel soft, dark, and premium.
-
-### Borders
-
-- Default border: `neutral-800`
-- Active/recommended border: `#1970FD`
-- Border width: `1px`
-
-Use primary blue only for selected, active, or recommended elements.
-
-### Radius
-
-Use:
-
-- `16px`: message bubbles and small cards
-- `20px`: standard cards
-- `24px`: large cards / previews
-- `999px`: pills and CTA buttons
-
-### Dividers
-
-Use subtle dividers:
-
-- Height: `1px`
-- Color: `neutral-800`
-- Low opacity if needed
-
-### Shadows
-
-Keep shadows minimal. Use surface contrast, borders, spacing, and typography hierarchy instead.
-
-Avoid heavy shadows, neon glows, or bright outer glows.
+Cards are dark (`neutral900`), have a 1 px border and rounded corners. Use primary blue only for selected, active or recommended elements. Keep shadows minimal; use surface contrast, borders and spacing instead of glows, except for the tone glow.
 
 ---
 
-## 8. Chat Interface Pattern
+## 8. Icons
 
-Wingr can communicate using chat-style rows.
-
-Assistant avatar:
-
-- Small square avatar
-- Dark blue surface
-- Primary blue “W”
-- Rounded corners
-- Size: `36–40px`
-- Positioned left of message bubbles
-
-Assistant message bubble:
-
-- Surface: `neutral-900`
-- Text: `neutral-100` / `neutral-200`
-- Border radius: `16–18px`
-- Padding: `12–16px`
-- Max width should leave room for the avatar
-
-Timestamp:
-
-- Small
-- Muted
-- `neutral-500`
+- Solar icons (`@solar-icons/react-native`, Linear set) everywhere. Do not mix icon libraries.
+- The tab bar icons are drawn from SVG paths so the native tab bar can render them.
+- Icon sizes: 16, 18, 20 and 24 (`iconSizes`).
 
 ---
 
-## 9. Vibe Check Card
-
-The vibe check card contains structured analysis.
-
-It should use:
-
-- Big blue title
-- Stacked insight rows
-- Colored icon blocks
-- Muted labels
-- Strong values
-- Thin dividers between rows
-
-Each row includes:
-
-- Icon block
-- Label
-- Value
-- Optional progress indicator
-
-Suggested accent colors:
-
-- Interest: violet / indigo
-- Conversation energy: amber / orange
-- Best move: teal / cyan
-- Risk: red
-- Recommended: primary blue
-
-Use Tailwind accent colors where possible:
-
-- `violet-500`
-- `amber-400`
-- `teal-400`
-- `red-500`
-
-Keep accent colors controlled and limited to insight values, icons, and small UI accents.
-
----
-
-## 10. Reply Cards
-
-Reply cards are focused content cards.
-
-Recommended reply card:
-
-- Dark surface
-- Primary blue border
-- Blue badge
-- Large reply text
-- “Why it works” explanation
-- Action row at bottom
-
-Secondary reply card:
-
-- Neutral dark surface
-- Neutral border
-- Optional accent badge
-- Same structure as recommended card
-
-Reply text:
-
-- Large
-- Bold
-- `neutral-50`
-- Tight but readable line height
-
-“Why it works” text:
-
-- Smaller than reply text
-- `neutral-300` / `neutral-400`
-- Clear but secondary
-
-Secondary reply cards should still feel useful, not disabled.
-
----
-
-## 11. Buttons
-
-### Primary Buttons
-
-Use primary buttons for main actions.
-
-Examples:
-
-- Analyze screenshot
-- Generate replies in this tone
-- Generate new replies
-- Copy
-
-Style:
-
-- Background: `#1970FD`
-- Text: white or near-white
-- Full width when used as the main screen CTA
-- Rounded pill shape
-- Height: `48–56px`
-- Semibold/bold text
-
-### Secondary Buttons
-
-Use secondary buttons for lower-priority actions.
-
-Examples:
-
-- New reply
-- Keep current replies
-
-Style:
-
-- Background: `neutral-700`
-- Text: `neutral-100` / `neutral-200`
-- Rounded pill
-- Icon optional
-- Smaller width allowed
-
-Secondary buttons should not compete with primary blue CTAs.
-
----
-
-## 12. Badges
-
-Badges are used for small status labels.
-
-Examples:
-
-- Recommended
-- Softer
-- Playful
-- Flirty
-
-Badge style:
-
-- Rounded pill
-- Small text
-- Optional icon
-- Subtle tinted background
-- Matching accent text
-
-Recommended badge:
-
-- Blue tinted background
-- Primary blue text/icon
-
-Badges should be compact and should not dominate the card.
-
----
-
-## 13. Icons
-
-Use Solar icons as the primary icon library.
-
-Icon rules:
-
-- Use Solar icons wherever possible.
-- Prefer outline or bold-duotone icons depending on the reference.
-- Icons should be simple and expressive.
-- Do not mix icon libraries unless necessary.
-
-Icon use cases:
-
-- Back arrow
-- Heart / interest
-- Lightning / energy
-- Sparkle / best move
-- Warning / risk
-- Copy
-- Refresh / new reply
-- Recommended badge
-
-Icon containers:
-
-- Small rounded square
-- Dark tinted background
-- Accent icon color
-
----
-
-## 14. Motion
+## 9. Motion
 
 Motion should be minimal and functional.
 
 Allowed:
 
-- Subtle loading states
-- Button press feedback
-- Copy confirmation feedback
-- Small state transitions
+- Screen entrances (Home and the tab bar reveal, the screenshot stage)
+- The typing dots and the loading chat
+- Button press feedback and haptics
+- Copy confirmation
 
 Avoid:
 
 - Confetti
 - Bouncy animations
 - Gamified motion
-- Large transitions that slow the flow
+- Long transitions that slow the flow
 
 The app should feel fast and calm.
 
 ---
 
-## 15. UI Copy Tone
+## 10. UI copy tone
 
-Wingr UI copy should be:
+WiNGR's copy should be:
 
 - Short
 - Confident
 - Helpful
 - Slightly playful
-- Non-judgmental
+- Non-judgemental
 
 Good examples:
 
-- “All right, let’s check the temperature.”
-- “Want me to suggest a message based on this?”
-- “Got you. Based on the vibe, I’d keep it playful — interested, but not over-invested.”
-- “Why it works:”
-- “Dry but recoverable.”
-- “Don’t over-invest.”
+- "All right, let's check the temperature."
+- "Want me to suggest a message based on this?"
+- "Got you. Based on the vibe, I'd keep it playful — interested, but not over-invested."
+- "Dry but recoverable."
+- "Don't over-invest."
 
 Avoid:
 
-- “AI has completed your romantic optimization.”
-- “Maximize your dating conversion.”
-- “Seduce them with this reply.”
-- “Your flirting score is insufficient.”
+- "AI has completed your romantic optimization."
+- "Maximize your dating conversion."
+- "Seduce them with this reply."
+- "Your flirting score is insufficient."
 
 ---
 
-## 16. Implementation Rules for Codex
+## 11. Rules when building UI
 
-When implementing Wingr UI:
-
-- Use `#080808` as the app background.
-- Use `#1970FD` as the primary blue.
-- Use Tailwind neutral colors for text, cards, borders, and secondary buttons.
-- Use Solar icons.
-- Match the provided reference screens closely.
-- Keep everything mobile-first.
-- Keep layouts dense, dark, and premium.
-- Do not redesign the product into a generic AI assistant.
-- Do not add missing UX features unless explicitly asked.
-- Do not analyze or fix product gaps from screenshots unless instructed.
-
-The screenshots are design references, not a full product spec.
-
-Store reference screenshots like this:
-
-_reference/
-  vibe-check-reference.png
-  replies-reference.png
+- Follow the Figma frame; do not invent a new style.
+- Use `theme/` tokens; no raw colours, sizes or font names in screens.
+- Flex layout, fixed type and touch targets (section 4).
+- Place floating bars with `useFloatingBarBottom()`.
+- Check new screens in the dev preview (`dev/`) at 320, 375, 390 and 430 pt wide, and on a small iPhone.
+- Do not add UX features or fix product gaps unless asked.

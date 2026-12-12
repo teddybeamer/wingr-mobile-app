@@ -27,7 +27,7 @@ export function getOnboardingAnalysisFailureAlert(
     case "generation_in_progress":
       return { title: "Something went wrong", message: error.message };
     case "usage_limit":
-      return { title: "Reply limit reached", message: error.message };
+      return { title: "Time for a short break", message: error.message };
     default:
       return { title: "Something went wrong", message: "Please try again." };
   }

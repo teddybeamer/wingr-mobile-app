@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   AI_CONSENT_CACHE_KEY,
-  AI_CONSENT_TITLE,
   AI_CONSENT_PARAGRAPHS,
   AI_CONSENT_RECIPIENTS,
   AI_CONSENT_VERSION,
@@ -175,26 +174,20 @@ test("the consent text names exactly the recipients the server enforces and expl
   const text = AI_CONSENT_PARAGRAPHS.join(" ");
   for (const recipient of AI_CONSENT_RECIPIENTS)
     assert.ok(text.includes(recipient));
-  assert.ok(text.includes("OpenRouter and Google Vertex AI"));
-  assert.ok(text.includes("change your mind anytime in the three-dot menu"));
+  assert.ok(text.includes("OpenRouter and Mistral AI"));
+  assert.ok(text.includes("withdraw your consent at any time in More"));
   assert.ok(!/securely/i.test(text));
   assert.ok(!/inference/i.test(text));
 });
 
-test("the popup copy is exactly what the product specifies", () => {
-  assert.equal(AI_CONSENT_TITLE, "Your chats. Your choice.");
-  assert.deepEqual([...AI_CONSENT_PARAGRAPHS], [
-    "WiNGR uses AI to read the vibe and help you craft better replies.",
-    "Your screenshots and the conversations in them are shared with OpenRouter and Google Vertex AI to generate your replies.",
-    "These providers may keep content for safety and abuse prevention, even after processing. According to their policies, it isn’t used to train AI models.",
-    "Tap I Accept to allow this. You can change your mind anytime in the three-dot menu.",
-  ]);
-});
-
-test("the consent text makes no zero-retention claim and discloses provider retention and training", () => {
+test("the consent text covers photos and states the zero data retention", () => {
   const text = AI_CONSENT_PARAGRAPHS.join(" ");
-  assert.ok(!/zero data retention|\bZDR\b|zero.retention|no retention|not stored|never stored/i.test(text));
-  assert.ok(/may keep content for safety and abuse prevention, even after processing/.test(text));
-  assert.ok(/isn’t used to train AI models/.test(text));
-  assert.ok(/conversations in them are shared with/.test(text));
+  assert.ok(text.includes("screenshots and photos you choose"));
+  assert.ok(text.includes("including any messages and people in them"));
+  assert.ok(
+    text.includes(
+      "zero data retention: according to their policies, your content isn’t kept after processing or used to train AI models",
+    ),
+  );
+  assert.ok(!/never stored|stay private|safety and abuse/i.test(text));
 });

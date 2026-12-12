@@ -4,6 +4,7 @@ import {
   handleConversationRequest as handleConversationRequestCore,
   type ConversationHandlerOptions,
 } from "./analyze-conversation.ts";
+import { AI_CONSENT_VERSION } from "../_shared/ai-consent.ts";
 import { consentGranted } from "../_shared/test-fixtures.ts";
 import { ConversationError } from "./conversation.ts";
 import { asProviderResult, input, result } from "./test-fixtures.ts";
@@ -33,7 +34,11 @@ const lease = (): GenerationLease => ({
 const post = (body: unknown = input, headers: Record<string, string> = {}) =>
   new Request("http://localhost/ai-conversation-v2", {
     method: "POST",
-    headers: { authorization: `Bearer ${TOKEN}`, ...headers },
+    headers: {
+      authorization: `Bearer ${TOKEN}`,
+      "x-wingr-ai-consent-version": AI_CONSENT_VERSION,
+      ...headers,
+    },
     body: typeof body === "string" ? body : JSON.stringify(body),
   });
 const provider =

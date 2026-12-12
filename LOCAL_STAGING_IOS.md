@@ -4,6 +4,12 @@ Local development uses staging by default. The normal iOS and Metro commands can
 
 ## One-time setup
 
+Expo SDK 57 needs Node.js 22.13 or newer (this repo uses 22.23.5, the same version EAS builds with):
+
+```sh
+nvm install 22.23.5 && nvm use 22.23.5
+```
+
 Copy the tracked template and add the staging project's publishable keys locally:
 
 ```sh

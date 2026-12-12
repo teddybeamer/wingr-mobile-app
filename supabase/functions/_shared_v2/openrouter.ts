@@ -4,16 +4,53 @@ import {
   conversationSchema,
   parseProviderConversationResult,
   type ConversationRequest,
+  type ProviderConversationResult,
 } from "./conversation.ts";
 import { buildConversationPrompt, SYSTEM_PROMPT } from "./prompting.ts";
+import { LEGACY_AI_CONSENT_VERSION } from "../_shared/ai-consent.ts";
 
-// Model presets. Each preset pins exactly one provider: there is no provider or
-// model fallback chain, and ZDR / data_collection:deny stay on for every preset.
-// Gemini is the default and the only production configuration; another preset is
-// selected only by the AI_MODEL secret, and any other value falls back to Gemini.
-export const GEMINI_MODEL = "google/gemini-3.8-flash";
-export const DEEPSEEK_MODEL = "deepseek/deepseek-v4.1-flash-1017";
-export const DEFAULT_MODEL = GEMINI_MODEL;
+// The AI configuration for every feature: DeepSeek V4.1 Flash served by Mistral
+// (fp8). Exactly one provider is pinned, with no provider or model fallback, and
+// ZDR / data_collection:deny are on for every request. Mistral's endpoint is
+// strict zero data retention on OpenRouter (no safety retention) and supports
+// strict structured outputs.
+//
+// The consent text names the provider (see _shared/ai-consent.ts) and a request
+// to any provider it does not name is refused, so changing the model or the
+// provider also needs a new consent text and version.
+export const MODEL = "deepseek/deepseek-v4.1-flash-1017";
+export const PROVIDER = "mistral/fp8";
+// Owner decision 2026-12-09 (speed): reasoning off. DeepSeek thinks at "high"
+// when no effort is sent, so "none" is always sent explicitly.
+export const REASONING_EFFORT = "none";
+
+export type AiConfiguration = {
+  model: string;
+  provider: string;
+  reasoningEffort: string;
+};
+export const AI_CONFIGURATION: AiConfiguration = {
+  model: MODEL,
+  provider: PROVIDER,
+  reasoningEffort: REASONING_EFFORT,
+};
+
+// TEMPORARY, until WiNGR 1.1 is released and 1.0 is retired: Get Replies for
+// WiNGR 1.0, whose consent (LEGACY_AI_CONSENT_VERSION) names Google Vertex AI.
+// Exactly what 1.0 used before: Gemini on Vertex with low reasoning. Remove
+// together with the legacy consent.
+export const LEGACY_AI_CONFIGURATION: AiConfiguration = {
+  model: "google/gemini-3.8-flash",
+  provider: "google-vertex/global",
+  reasoningEffort: "low",
+};
+
+// The configuration for a request that needs this consent version.
+export function aiConfigurationFor(consentVersion: string) {
+  return consentVersion === LEGACY_AI_CONSENT_VERSION
+    ? LEGACY_AI_CONFIGURATION
+    : AI_CONFIGURATION;
+}
 export const AI_TIMEOUT_MS = 25_000;
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
 export type ProviderLatencyMeasurement = {
@@ -21,78 +58,48 @@ export type ProviderLatencyMeasurement = {
   // Fixed configuration strings (never request or response content).
   model: string;
   outcome: "success" | "provider" | "invalid_output" | "timeout";
-  outputContract: typeof AI_OUTPUT_CONTRACT;
+  // Which response contract was requested (e.g. AI_OUTPUT_CONTRACT).
+  outputContract: string;
   provider: string;
 };
 
-// Owner decision 2026-10-12 (speed priority): the default is "low". "medium" is one
-// secret away (AI_REASONING_EFFORT=medium); any other value or no secret means the
-// default. Only reasoning.effort changes; routing, model and contract stay pinned.
-export type ReasoningEffort = "low" | "medium";
-export const DEFAULT_REASONING_EFFORT: ReasoningEffort = "low";
-
-export function parseReasoningEffort(
-  value: string | null | undefined,
-): ReasoningEffort {
-  return value?.trim() === "medium" ? "medium" : DEFAULT_REASONING_EFFORT;
-}
-
-type ModelPreset = {
-  provider: string;
-  reasoning: (effort: ReasoningEffort) => { effort: string };
+// One structured request to the pinned provider: a system prompt, a text part and
+// one image, answered as JSON that must match `schema` and is then checked by the
+// caller's strict parser. Get Replies and Start Conversation differ only in these
+// fields; routing, privacy pinning, limits and error handling are shared.
+export type StructuredCall<T> = {
+  // Fixed label for latency telemetry (never request or response content).
+  contract: string;
+  image: string;
+  parse: (value: unknown) => T;
+  schema: object;
+  schemaName: string;
+  systemPrompt: string;
+  userText: string;
 };
-const MODEL_PRESETS = {
-  [GEMINI_MODEL]: {
-    provider: "google-vertex/global",
-    reasoning: (effort) => ({ effort }),
-  },
-  // DeepSeek V4.1 Flash is not reasoning-mandatory and thinks at "high" when no
-  // effort is sent, so an explicit effort is always sent. It accepts max, high,
-  // low and none (no "medium"): low stays low and the optional "medium" switch
-  // maps to the nearest supported level, high. Served by inference.net (fp8),
-  // a ZDR endpoint that supports strict structured outputs.
-  [DEEPSEEK_MODEL]: {
-    provider: "inference-net/fp8",
-    reasoning: (effort) => ({ effort: effort === "medium" ? "high" : "low" }),
-  },
-} as const satisfies Record<string, ModelPreset>;
-export type ModelId = keyof typeof MODEL_PRESETS;
 
-export function parseModel(value: string | null | undefined): ModelId {
-  const requested = value?.trim();
-  return requested && Object.hasOwn(MODEL_PRESETS, requested)
-    ? (requested as ModelId)
-    : DEFAULT_MODEL;
-}
-
-export function providerForModel(model: ModelId) {
-  return MODEL_PRESETS[model].provider;
-}
-
-export function buildOpenRouterRequest(
-  request: ConversationRequest,
-  reasoningEffort: ReasoningEffort = DEFAULT_REASONING_EFFORT,
-  model: ModelId = DEFAULT_MODEL,
+export function buildStructuredRequest<T>(
+  call: StructuredCall<T>,
+  configuration: AiConfiguration = AI_CONFIGURATION,
 ) {
-  const preset = MODEL_PRESETS[model];
   return {
-    model,
-    reasoning: preset.reasoning(reasoningEffort),
+    model: configuration.model,
+    reasoning: { effort: configuration.reasoningEffort },
     service_tier: "default",
     provider: {
-      only: [preset.provider],
+      only: [configuration.provider],
       zdr: true,
       data_collection: "deny",
       allow_fallbacks: false,
       require_parameters: true,
     },
     messages: [
-      { role: "system", content: SYSTEM_PROMPT },
+      { role: "system", content: call.systemPrompt },
       {
         role: "user",
         content: [
-          { type: "text", text: buildConversationPrompt(request) },
-          { type: "image_url", image_url: { url: request.screenshot } },
+          { type: "text", text: call.userText },
+          { type: "image_url", image_url: { url: call.image } },
         ],
       },
     ],
@@ -100,12 +107,33 @@ export function buildOpenRouterRequest(
     response_format: {
       type: "json_schema",
       json_schema: {
-        name: "wingr_conversation",
+        name: call.schemaName,
         strict: true,
-        schema: conversationSchema,
+        schema: call.schema,
       },
     },
   };
+}
+
+function conversationCall(
+  request: ConversationRequest,
+): StructuredCall<ProviderConversationResult> {
+  return {
+    contract: AI_OUTPUT_CONTRACT,
+    image: request.screenshot,
+    parse: parseProviderConversationResult,
+    schema: conversationSchema,
+    schemaName: "wingr_conversation",
+    systemPrompt: SYSTEM_PROMPT,
+    userText: buildConversationPrompt(request),
+  };
+}
+
+export function buildOpenRouterRequest(
+  request: ConversationRequest,
+  configuration: AiConfiguration = AI_CONFIGURATION,
+) {
+  return buildStructuredRequest(conversationCall(request), configuration);
 }
 
 // Classify only fixed configuration-error signatures. Never return or log the
@@ -149,35 +177,41 @@ export function getProviderErrorReason(payload: unknown) {
   return undefined;
 }
 
-export async function analyzeWithGemini(
+export type StructuredCallOptions = {
+  configuration?: AiConfiguration;
+  fetchImpl?: typeof fetch;
+  onProviderDispatch?: () => Promise<void>;
+  onProviderLatency?: (measurement: ProviderLatencyMeasurement) => void;
+  timeoutMs?: number;
+  signal?: AbortSignal;
+};
+
+export function analyzeConversationScreenshot(
   request: ConversationRequest,
   apiKey: string,
+  options: StructuredCallOptions = {},
+) {
+  return requestStructuredResult(conversationCall(request), apiKey, options);
+}
+
+export async function requestStructuredResult<T>(
+  call: StructuredCall<T>,
+  apiKey: string,
   {
+    configuration = AI_CONFIGURATION,
     fetchImpl = fetch,
     onProviderDispatch,
-    model = DEFAULT_MODEL,
     onProviderLatency,
-    reasoningEffort = DEFAULT_REASONING_EFFORT,
     timeoutMs = AI_TIMEOUT_MS,
     signal,
-  }: {
-    fetchImpl?: typeof fetch;
-    model?: ModelId;
-    onProviderDispatch?: () => Promise<void>;
-    onProviderLatency?: (measurement: ProviderLatencyMeasurement) => void;
-    reasoningEffort?: ReasoningEffort;
-    timeoutMs?: number;
-    signal?: AbortSignal;
-  } = {},
-) {
+  }: StructuredCallOptions = {},
+): Promise<T> {
   if (!apiKey.trim()) throw new ConversationError("provider");
   const controller = new AbortController();
   const abort = () => controller.abort();
   signal?.addEventListener("abort", abort, { once: true });
   if (signal?.aborted) abort();
-  const body = JSON.stringify(
-    buildOpenRouterRequest(request, reasoningEffort, model),
-  );
+  const body = JSON.stringify(buildStructuredRequest(call, configuration));
   let providerStartedAt: number | null = null;
   let providerOutcome: ProviderLatencyMeasurement["outcome"] = "provider";
   // Includes response body consumption, not just response headers.
@@ -229,7 +263,7 @@ export async function analyzeWithGemini(
     } catch {
       throw new ConversationError("invalid_output");
     }
-    const parsed = parseProviderConversationResult(result);
+    const parsed = call.parse(result);
     providerOutcome = "success";
     return parsed;
   } catch (error) {
@@ -253,10 +287,10 @@ export async function analyzeWithGemini(
       try {
         onProviderLatency?.({
           durationMs: Date.now() - providerStartedAt,
-          model,
+          model: configuration.model,
           outcome: providerOutcome,
-          outputContract: AI_OUTPUT_CONTRACT,
-          provider: providerForModel(model),
+          outputContract: call.contract,
+          provider: configuration.provider,
         });
       } catch {
         // Observability must never affect an AI request.

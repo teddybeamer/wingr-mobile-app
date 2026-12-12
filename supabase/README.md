@@ -9,7 +9,9 @@ endpoint with the original screenshot, tone and context. Images are not resized 
 ## Configuration
 
 - Backend secrets/configuration (see `functions/.env.example`):
-  - `OPENROUTER_API_KEY`.
+  - `OPENROUTER_API_KEY` (v1, and temporarily Gemini for WiNGR 1.0 in v2).
+  - `OPENROUTER_ZDR_API_KEY`: a separate OpenRouter key with a strict ZDR guardrail, for
+    `ai-conversation-v2` (WiNGR 1.1) and `ai-opener`.
   - `APPLE_DEVICECHECK_ENVIRONMENT`: `development` for development builds and
     `production` for TestFlight and App Store builds.
   - `APPLE_DEVICECHECK_TEAM_ID`, `APPLE_DEVICECHECK_KEY_ID`, and
@@ -72,14 +74,54 @@ WiNGR 1.0.0 (1) can still be installed.**
 | Endpoint | Source | Contract | Used by | Reasoning |
 | --- | --- | --- | --- | --- |
 | `ai-conversation` | `functions/ai-conversation`, `functions/_shared/*` (frozen) | includes `messages` | build 1 | `medium` (hard-coded) |
-| `ai-conversation-v2` | `functions/ai-conversation-v2`, `functions/_shared_v2/*` | compact: `replyable`, `vibeCheck`, `replies` | build 2 | `low` default, `AI_REASONING_EFFORT=medium` overrides |
+| `ai-conversation-v2` | `functions/ai-conversation-v2`, `functions/_shared_v2/*` | compact: `replyable`, `vibeCheck`, `replies` | build 2 | `none` (WiNGR 1.0 temporarily: Gemini, `low`) |
+| `ai-opener` | `functions/ai-opener`, `functions/_shared_v2/analyze-opener.ts`, `opener.ts`, `opener-prompting.ts` | Start Conversation: `angle`, `openers` | v1.1 (redesign) | same as v2 |
+
+`ai-opener` (Openers) takes one screenshot or photo (a dating profile, or almost any
+picture someone posted) and returns The Angle (`summary`, 1-6 `topics`, `yourMove`) with one opener per tone
+(`kind: "starters"`), or one more opener in a chosen tone (`kind: "another"`,
+with up to six `previousOpeners`). It shares everything that decides who may
+send what (`_shared_v2/ai-request.ts`: authentication, consent before the body,
+Pro entitlement, the quota lease and settlement, error responses) and the pinned
+provider call (`requestStructuredResult` in `openrouter.ts`) with v2, uses the
+same secrets, and counts against the same quota. Only an unreadable image is
+refused: a 422 `unusable_screenshot` with reason `unreadable_image`, settled like an
+invalid chat screenshot.
+Deploy it with an explicit project ref, after the database migrations:
+
+```sh
+supabase functions deploy ai-opener --project-ref <verified-project-ref>
+```
 
 `_shared_v2` holds only the contract-specific code (result parser and schema, prompt,
 provider request, handler). Authentication, RevenueCat verification, usage limits,
 DeviceCheck onboarding trials, CORS and the single `ConversationError` class are reused
 unchanged from `_shared`, and both endpoints use the same project secrets and database.
-The v2 endpoint needs no new secret. `AI_REASONING_EFFORT` is optional; leave it unset to
-use `low`. Deploy v2 with an explicit project ref and never with a bare `deploy`:
+The v2 endpoint needs no new secret.
+
+v2 and `ai-opener` use one AI configuration, fixed in `_shared_v2/openrouter.ts`:
+DeepSeek V4.1 Flash (`deepseek/deepseek-v4.1-flash-1017`) served by Mistral
+(`provider.only: ["mistral/fp8"]`), reasoning `none`, ZDR and `data_collection: "deny"`,
+no fallbacks, strict JSON schema. Mistral's endpoint is strict zero data retention on
+OpenRouter (no safety retention). There is no model or reasoning secret; the earlier
+`AI_MODEL`, `AI_MODEL_REPLIES`, `AI_MODEL_OPENERS` and `AI_REASONING_EFFORT` are no longer
+read and can be unset. A provider the consent text does not name is refused with
+`ai_provider_not_disclosed` before anything is sent, so changing the model or the provider
+also needs a new consent text and version.
+
+**Temporary, until WiNGR 1.1 is released and 1.0 is retired:** Get Replies requests from
+WiNGR 1.0 (no consent header, consent `2026-11-v1`, which names Google Vertex AI) are answered
+by `LEGACY_AI_CONFIGURATION`: Gemini 3.8 Flash on `google-vertex/global`, reasoning `low`,
+exactly as before. `aiConfigurationFor` is the only place that decides this.
+The two configurations use separate OpenRouter keys: DeepSeek (WiNGR 1.1, and every
+`ai-opener` request) uses `OPENROUTER_ZDR_API_KEY`, a key with a strict ZDR guardrail;
+Gemini (WiNGR 1.0) uses the existing `OPENROUTER_API_KEY`. There is no fallback between
+the keys: a missing key fails the request before anything is sent or reserved. To remove it,
+delete `LEGACY_AI_CONFIGURATION`, `aiConfigurationFor`, `legacyApiKey` and
+`LEGACY_AI_CONSENT_VERSION` with their tests; 1.0 is then refused as described below.
+`OPENROUTER_API_KEY` is then only used by the frozen v1 endpoint.
+
+Deploy v2 with an explicit project ref and never with a bare `deploy`:
 
 ```sh
 supabase functions deploy ai-conversation-v2 --project-ref <verified-project-ref>
@@ -87,11 +129,31 @@ supabase functions deploy ai-conversation-v2 --project-ref <verified-project-ref
 
 Retire v1 only after builds that call it are no longer in use.
 
+### AI consent versions
+
+`_shared/ai-consent.ts` lists every consent text an app in use can show. WiNGR 1.1 and
+newer send theirs in the `x-wingr-ai-consent-version` header; WiNGR 1.0 sends none.
+
+| App | Consent it can give | Get Replies (`ai-conversation-v2`) | Openers (`ai-opener`) |
+| --- | --- | --- | --- |
+| 1.0 | `2026-11-v1` (OpenRouter and Google Vertex AI) | `2026-11-v1`, answered by Gemini (temporary) | refused (the app has no Openers) |
+| 1.1 | `2026-12-v2` (OpenRouter and Mistral AI; photos and people) | `2026-12-v2`, DeepSeek on Mistral | `2026-12-v2` |
+
+Each text names its own recipients and covers exactly one provider, and a stored consent
+counts only for the very text it was given to. A user who updates from 1.0 is asked again;
+a 1.1 consent never lets 1.0 send anything to Google and the other way around. `2026-12-v1`
+(an unreleased 1.1 candidate that named Google Vertex AI) is no longer accepted. Deploy
+`ai-consent`, `ai-conversation-v2` and `ai-opener` together and before the app that shows a
+new text.
+
+When 1.0 is retired, remove `2026-11-v1`: 1.0 is then refused (`consent_version_mismatch`
+when it asks for consent, `ai_consent_required` from Get Replies) and sends nothing.
+
 ## Contract
 
 The description below is the v1 contract. v2 returns the same fields without `messages`.
 
-Request: `{ screenshot: "data:image/png;base64,...", selectedTone: "playful" | "direct" | "casualSmallTalk", extraContext?: string, previousWingrSuggestions?: string[] }`. On an explicit refresh, the app sends at most the three latest suggestions already shown to the user. They are separate from screenshot context and let Gemini choose a different grounded reply; they are never conversation messages or user facts.
+Request: `{ screenshot: "data:image/png;base64,...", selectedTone: "playful" | "direct" | "casualSmallTalk", extraContext?: string, previousWingrSuggestions?: string[] }`. On an explicit refresh, the app sends at most the three latest suggestions already shown to the user. They are separate from screenshot context and let the model choose a different grounded reply; they are never conversation messages or user facts.
 
 Response: `{ messages: [{ speaker: "ME" | "THEM", text: string }], replyable: true, vibeCheck: { interestLevel, conversationEnergy, bestTone, risk, summary }, replies: [string] }`.
 The model can report `replyable: false` with no replies; the endpoint turns that into a terminal
@@ -113,14 +175,17 @@ names, tone, counts and duration. The selected local image remains available for
 ## Validation and evaluation
 
 `npm test` runs all unit tests; `npm run typecheck` checks the app and shared backend code.
+`npm run test:db` runs the database tests against the local database only. Start Docker
+Desktop first; run `supabase start` if the local database is not up, and
+`supabase migration up --local` after adding a migration.
 `deno check supabase/functions/ai-conversation/index.ts` checks the runtime entrypoint when Deno is installed.
 
 Deterministic validation checks technical usability: response parsing and completion status,
 required fields, types, enums, counts, text lengths, nonempty replies and consistent replyability.
 The speaker field must be `ME` or `THEM` to satisfy the schema; the backend does not reassess
-which person said a message. Gemini owns attribution, conversation context, cropped/partial
+which person said a message. The model owns attribution, conversation context, cropped/partial
 screenshots, personal facts and names, grounding, reasonable inference and conversational sense.
-Technically valid results pass through unchanged. Gemini's `replyable: false` result remains a
+Technically valid results pass through unchanged. The model's `replyable: false` result remains a
 terminal unusable-screenshot error. There are no semantic heuristics or extra generation calls.
 
 Real-image evaluation must be run separately using consented screenshot fixtures. For each fixture,
@@ -128,7 +193,7 @@ record expected visible messages/owners, latest hook, language and chosen tone, 
 single live model result. Include cropped bottom bubbles, `haha`, long incoming/outgoing messages,
 Instagram/Tinder/Hinge, dark mode, unusual colors, composer/UI text, English, Danish, mixed language,
 ME-last conversations and no-conversation images. Check missing text is never invented and THEM
-facts never become ME facts. Unit tests validate contracts and transport, not Gemini's vision.
+facts never become ME facts. Unit tests validate contracts and transport, not the model's vision.
 No live screenshot evaluation or deployment is implied by passing mocked provider tests.
 
 ## Diagnosing failures
@@ -151,6 +216,18 @@ authentication, authorization, rate-limit, and response-validation failures retu
 HTTP 503 with `code: "subscription_verification_unavailable"`. Neither response
 claims usage or calls OpenRouter.
 
+**Fair use (migrations `20261114120000_fair_use_generation_limit.sql` and
+`20261211120000_fair_use_300.sql`):** for `ai-conversation-v2` and `ai-opener`,
+generations are unlimited for every Pro plan except for one guard against abuse: at
+most 300 settled attempts in any rolling 24 hours (200 until 2026-12-11). The
+paywall states the same number. `reserve_ai_generation` returns `usage_limit` with `retryAt` when it is
+reached, and the app shows a “short break” notice. A tested rollback (back to
+Weekly 125 per 7 days and Monthly 500 per 30 days) is kept in
+`supabase/rollback/20261114120000_fair_use_generation_limit.rollback.sql`, and one
+back to 200 per 24 hours in `supabase/rollback/20261211120000_fair_use_300.rollback.sql`.
+Neither is a migration, and `db push` never applies them. Everything below about plan limits
+describes the frozen `ai-conversation` (v1) path, which is unchanged.
+
 Weekly subscribers can dispatch 125 AI generation attempts in a rolling seven-day
 window. Monthly subscribers retain 500 attempts in a rolling 30-day window. The
 count uses a strict `attempted_at > now() - window` boundary, so an event exactly
@@ -158,7 +235,7 @@ seven or 30 days old no longer counts. Existing attempt history is retained and
 interpreted with the currently verified subscription plan. An attempt is
 permanently recorded immediately before OpenRouter is called; successful replies
 and unusable model results both count. Rejections before provider dispatch do not.
-The endpoint returns HTTP 429 with `code: "usage_limit"` before calling Gemini
+The endpoint returns HTTP 429 with `code: "usage_limit"` before calling the model
 once the applicable cap is reached.
 
 `begin_ai_generation(is_onboarding, subscription_plan)` calls the plan-aware
@@ -213,18 +290,21 @@ or concurrent settlement of one lease charges at most once. Settlement runs
 synchronously, once, with a 3-second timeout and no retry. If it fails after a
 valid reply, the reply is still returned and the user is not charged; the failure is
 logged (`generation settlement failed`, fixed fields only) and the lease frees
-itself within 60 seconds. Weekly (125 per 7 days), Monthly (500 per 30 days) and the
-DeviceCheck onboarding preview, which never reserves or settles, are unchanged.
-Apply the migration before deploying the updated function.
+itself within 60 seconds. The DeviceCheck onboarding preview never reserves or
+settles. The limit itself is the fair use guard above (300 settled attempts per
+rolling 24 hours, any Pro plan, since `20261211120000`; 200 from `20261114120000`); before that migration it
+was Weekly 125 per 7 days and Monthly 500 per 30 days, which is still the limit of
+the frozen `ai-conversation` (v1). Apply the migration before deploying the updated
+function.
 
 On iOS, onboarding uses Apple DeviceCheck bit 0 as the durable, one-preview-per-
 iPhone marker. A client-created trial ID and a hash of the one-time DeviceCheck
 token coordinate a 60-second single-flight lease; no permanent Wingr device ID
-or token hash is retained. Gemini/provider failures, invalid output, cancellation,
+or token hash is retained. Model/provider failures, invalid output, cancellation,
 and DeviceCheck lookup failures remove that lease without setting the bit or
 creating an account claim. Once a schema-valid result exists, only its AES-GCM
 encrypted derived output is retained for 15 minutes—never the screenshot—and the
-server retries DeviceCheck finalization without calling Gemini again. After Apple
+server retries DeviceCheck finalization without calling the model again. After Apple
 accepts bit 0, the same authenticated user and trial ID can replay that exact
 result for the remaining window without creating another allowance. A minute-level
 database cleanup job deletes expired result and transient metadata. A set device
@@ -280,8 +360,8 @@ the claim are set only after a valid reply is stored.
 - The free reply is not an attempt. Finalizing calls
   `finalize_onboarding_device_trial_v2` (migration
   `20261020150000_onboarding_trial_free_finalize.sql`), which makes the account claim
-  but records no `ai_generation_attempts` row, so the reply never reduces the Weekly
-  (125) or Monthly (500) allowance. The original function, which `ai-conversation`
+  but records no `ai_generation_attempts` row, so the reply never counts toward the
+  fair use limit of 300 per 24 hours. The original function, which `ai-conversation`
   still calls, records an attempt as before. Attempts recorded by it for accounts
   that already onboarded are not rewritten.
 - DeviceCheck is queried again just before the reply is stored, so a request that

@@ -6,6 +6,14 @@ import {
   type UnusableScreenshotReason,
 } from "../supabase/functions/_shared_v2/conversation";
 import {
+  isUnusableProfileReason,
+  type UnusableProfileReason,
+} from "../supabase/functions/_shared_v2/opener";
+import {
+  AI_CONSENT_VERSION,
+  AI_CONSENT_VERSION_HEADER,
+} from "../supabase/functions/_shared/ai-consent";
+import {
   getSupabaseRequestAuthentication,
   type SupabaseRequestAuthentication,
 } from "./supabase-auth";
@@ -48,6 +56,8 @@ function kindForResponse(status: number, code: BackendErrorCode | undefined) {
 
 export class ConversationApiError extends ConversationError {
   readonly failureReason?: UnusableScreenshotReason;
+  // Start Conversation's reason for an unusable profile screenshot.
+  readonly profileFailureReason?: UnusableProfileReason;
 
   constructor(
     kind: ConversationErrorKind,
@@ -59,6 +69,9 @@ export class ConversationApiError extends ConversationError {
     super(kind, undefined, undefined, retryAt);
     if (kind === "unusable_screenshot") {
       this.failureReason = isUnusableScreenshotReason(reason)
+        ? reason
+        : "unknown";
+      this.profileFailureReason = isUnusableProfileReason(reason)
         ? reason
         : "unknown";
     }
@@ -98,6 +111,8 @@ export async function postJsonToWingrBackend<T>(
         apikey: authentication.publishableKey,
         authorization: `Bearer ${authentication.accessToken}`,
         "content-type": "application/json",
+        // Which consent text this app shows, so the server asks for that one.
+        [AI_CONSENT_VERSION_HEADER]: AI_CONSENT_VERSION,
       },
       body: JSON.stringify(body),
       signal: controller.signal,

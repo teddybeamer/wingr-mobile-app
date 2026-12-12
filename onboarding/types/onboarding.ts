@@ -5,6 +5,7 @@ export type OnboardingStepId =
   | "problem"
   | "change"
   | "wouldYouSend"
+  | "privacy"
   | "uploadScreenshot"
   | "vibecheck"
   | "replies"

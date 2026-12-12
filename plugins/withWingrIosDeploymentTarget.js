@@ -3,7 +3,8 @@ const {
   withPodfileProperties,
 } = require('@expo/config-plugins');
 
-const IOS_DEPLOYMENT_TARGET = '15.1';
+// Expo SDK 57 needs iOS 16.4 or newer.
+const IOS_DEPLOYMENT_TARGET = '16.4';
 const MARKER = '# WiNGR Xcode 27 iOS deployment-target override';
 
 function addPodDeploymentTargetOverride(contents) {

@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { AI_CONSENT_TITLE } from "./ai-consent";
 import {
   onboardingFlow,
   onboardingStepOrder,
 } from "../onboarding/data/onboardingConfig";
 import { onboardingContent } from "../onboarding/data/onboardingContent";
 
-test("onboarding has no dedicated privacy step: consent is asked on Choose Screenshot", () => {
-  assert.ok(!(onboardingStepOrder as string[]).includes("privacy"));
-  assert.ok(!("privacy" in onboardingContent));
+test("consent is asked on the Privacy step, right before a screenshot is chosen", () => {
+  assert.equal(onboardingContent.privacy.title, AI_CONSENT_TITLE);
   assert.equal(
     onboardingStepOrder[onboardingStepOrder.indexOf("uploadScreenshot") - 1],
-    "wouldYouSend",
+    "privacy",
   );
   assert.equal(
     onboardingStepOrder[onboardingStepOrder.indexOf("uploadScreenshot") + 1],

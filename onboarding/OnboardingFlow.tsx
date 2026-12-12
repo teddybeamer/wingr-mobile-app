@@ -17,6 +17,7 @@ import { useConversationFlow } from "../hooks/useConversationFlow";
 import { ChangeScreen } from "./screens/ChangeScreen";
 import { PaywallScreen } from "./screens/PaywallScreen";
 import { ProblemScreen } from "./screens/ProblemScreen";
+import { PrivacyScreen } from "./screens/PrivacyScreen";
 import { RepliesScreen } from "./screens/RepliesScreen";
 import { TestimonialsScreen } from "./screens/TestimonialsScreen";
 import { UploadScreenShotScreen } from "./screens/UploadScreenShotScreen";
@@ -28,7 +29,7 @@ import type {
   OnboardingScreenProps,
   OnboardingStepId,
 } from "./types/onboarding";
-import { ScreenshotErrorPopup } from "../components/conversation/ScreenshotErrorPopup";
+import { ScreenshotErrorDialog } from "../components/conversation/ScreenshotErrorDialog";
 import { chooseSemanticReplacement } from "../lib/screenshot-analysis-error";
 
 type OnboardingFlowProps = {
@@ -45,6 +46,7 @@ const screenMap: Record<
 > = {
   change: ChangeScreen,
   paywall: PaywallScreen,
+  privacy: PrivacyScreen,
   problem: ProblemScreen,
   replies: RepliesScreen,
   testimonials: TestimonialsScreen,
@@ -191,8 +193,9 @@ function OnboardingFlowContent({
     [conversation, ensureConsent, goToStep, invalidateAiConsent, userId],
   );
 
-  // True when AI may be used. When consent is missing this shows the consent
-  // popup (once per tap). "No, thanks" leaves the user on the same screen with
+  // True when AI may be used. Consent is normally given on the Privacy step; if it
+  // was declined there, this shows the consent popup (once per tap). "No, thanks"
+  // leaves the user on the same screen with
   // nothing recorded or sent, and the popup comes back the next time they tap
   // Choose Screenshot. When the choice cannot be checked the user also stays
   // where they are and can try again.
@@ -284,16 +287,6 @@ function OnboardingFlowContent({
     goToStep("testimonials", { replaceCurrent: true });
   };
 
-  console.log("[Wingr boot] OnboardingFlow render", {
-    currentIndex,
-    currentStepId: currentStep.id,
-    totalSteps,
-  });
-
-  useEffect(() => {
-    console.log("[Wingr boot] OnboardingFlow mounted");
-  }, []);
-
   return (
     <>
       <ScreenComponent
@@ -328,7 +321,7 @@ function OnboardingFlowContent({
         selectedChoiceId={selectedChoiceId}
         totalSteps={totalSteps}
       />
-      <ScreenshotErrorPopup
+      <ScreenshotErrorDialog
         error={conversation.error}
         onChooseAnotherScreenshot={chooseReplacementFromSemanticError}
       />

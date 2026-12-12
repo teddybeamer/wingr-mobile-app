@@ -1,15 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  analyzeWithGemini,
+  AI_CONFIGURATION,
+  aiConfigurationFor,
+  analyzeConversationScreenshot,
   buildOpenRouterRequest,
-  DEEPSEEK_MODEL,
-  DEFAULT_MODEL,
-  GEMINI_MODEL,
-  parseModel,
-  parseReasoningEffort,
-  providerForModel,
+  LEGACY_AI_CONFIGURATION,
+  MODEL,
+  PROVIDER,
 } from "./openrouter.ts";
+import {
+  AI_CONSENT_VERSION,
+  LEGACY_AI_CONSENT_VERSION,
+} from "../_shared/ai-consent.ts";
 import { AI_OUTPUT_CONTRACT, ConversationError } from "./conversation.ts";
 import { input, providerResult, result } from "./test-fixtures.ts";
 
@@ -19,9 +22,9 @@ function completion(
 ) {
   return Response.json({ choices: [{ finish_reason, message: { content } }] });
 }
-test("one multimodal request uses Gemini with low reasoning by default, standard Vertex only and mandatory privacy", async () => {
+test("one multimodal request uses DeepSeek on Mistral only, with reasoning off and mandatory privacy", async () => {
   let calls = 0;
-  const value = await analyzeWithGemini(
+  const value = await analyzeConversationScreenshot(
     {
       ...input,
       selectedTone: "casualSmallTalk",
@@ -41,14 +44,15 @@ test("one multimodal request uses Gemini with low reasoning by default, standard
           "Bearer secret",
         );
         const body = JSON.parse(String(init?.body));
-        assert.equal(body.model, GEMINI_MODEL);
-        assert.equal(body.model, "google/gemini-3.8-flash");
-        assert.deepEqual(body.reasoning, { effort: "low" });
+        assert.equal(body.model, MODEL);
+        assert.equal(body.model, "deepseek/deepseek-v4.1-flash-1017");
+        // DeepSeek thinks at "high" when no effort is sent: "none" is explicit.
+        assert.deepEqual(body.reasoning, { effort: "none" });
         assert.equal(body.service_tier, "default");
         assert.equal(body.max_tokens, 5000);
         assert.equal(body.max_completion_tokens, undefined);
         assert.deepEqual(body.provider, {
-          only: ["google-vertex/global"],
+          only: ["mistral/fp8"],
           zdr: true,
           data_collection: "deny",
           allow_fallbacks: false,
@@ -79,7 +83,7 @@ test("one multimodal request uses Gemini with low reasoning by default, standard
 });
 test("reports a compact-contract provider duration without request content", async () => {
   const measurements: unknown[] = [];
-  await analyzeWithGemini(input, "secret", {
+  await analyzeConversationScreenshot(input, "secret", {
     fetchImpl: async () => completion(),
     onProviderLatency: (measurement) => measurements.push(measurement),
   });
@@ -93,10 +97,10 @@ test("reports a compact-contract provider duration without request content", asy
   ]);
   assert.deepEqual(measurements[0], {
     durationMs: (measurements[0] as { durationMs: number }).durationMs,
-    model: "google/gemini-3.8-flash",
+    model: "deepseek/deepseek-v4.1-flash-1017",
     outcome: "success",
     outputContract: AI_OUTPUT_CONTRACT,
-    provider: "google-vertex/global",
+    provider: "mistral/fp8",
   });
   assert.equal(
     typeof (measurements[0] as { durationMs: unknown }).durationMs,
@@ -151,7 +155,7 @@ test("malformed, refused, truncated and schema-invalid completions terminate wit
   ]) {
     let calls = 0;
     await assert.rejects(
-      analyzeWithGemini(input, "key", {
+      analyzeConversationScreenshot(input, "key", {
         fetchImpl: async () => {
           calls++;
           return response;
@@ -167,7 +171,7 @@ test("provider HTTP and network errors are safe terminal errors and never retry"
   for (const mode of ["http", "network", "envelope"]) {
     let calls = 0;
     await assert.rejects(
-      analyzeWithGemini(input, "key", {
+      analyzeConversationScreenshot(input, "key", {
         fetchImpl: async () => {
           calls++;
           if (mode === "network") throw new Error("PRIVATE CONVERSATION");
@@ -188,7 +192,7 @@ test("timeout covers fetch and stalled response body and aborts with one attempt
   for (const phase of ["fetch", "body"]) {
     let calls = 0;
     await assert.rejects(
-      analyzeWithGemini(input, "key", {
+      analyzeConversationScreenshot(input, "key", {
         timeoutMs: 5,
         fetchImpl: async (_url, init) => {
           calls++;
@@ -217,7 +221,7 @@ test("provider status survives both HTTP failures and HTTP-200 error envelopes",
   for (const status of [400, 401, 402, 403, 404, 429, 503]) {
     for (const envelope of [false, true]) {
       await assert.rejects(
-        analyzeWithGemini(input, "key", {
+        analyzeConversationScreenshot(input, "key", {
           fetchImpl: async () =>
             envelope
               ? Response.json({
@@ -251,7 +255,7 @@ test("configuration errors expose fixed explanations without leaking upstream te
   ];
   for (const [message, reason] of cases) {
     await assert.rejects(
-      analyzeWithGemini(input, "key", {
+      analyzeConversationScreenshot(input, "key", {
         fetchImpl: async () =>
           Response.json(
             { error: { message: `${message}. PRIVATE CHAT` } },
@@ -268,128 +272,42 @@ test("configuration errors expose fixed explanations without leaking upstream te
   }
 });
 
-test("reasoning effort defaults to low and only the exact value medium switches back", () => {
-  assert.equal(parseReasoningEffort(undefined), "low");
-  assert.equal(parseReasoningEffort(null), "low");
-  assert.equal(parseReasoningEffort(""), "low");
-  assert.equal(parseReasoningEffort("high"), "low");
-  assert.equal(parseReasoningEffort("MEDIUM"), "low");
-  assert.equal(parseReasoningEffort("minimal"), "low");
-  assert.equal(parseReasoningEffort(" medium "), "medium");
-  assert.equal(buildOpenRouterRequest(input).reasoning.effort, "low");
-  assert.equal(
-    buildOpenRouterRequest(input, "medium").reasoning.effort,
-    "medium",
-  );
-});
-
-test("the effort setting changes nothing but the effort: routing, model and contract stay pinned", () => {
-  const medium = buildOpenRouterRequest(input, "medium");
-  const low = buildOpenRouterRequest(input);
-  assert.equal(medium.reasoning.effort, "medium");
-  assert.equal(low.reasoning.effort, "low");
-  assert.deepEqual({ ...low, reasoning: medium.reasoning }, medium);
-  assert.deepEqual(low.provider, {
-    only: ["google-vertex/global"],
-    zdr: true,
-    data_collection: "deny",
-    allow_fallbacks: false,
-    require_parameters: true,
-  });
-  assert.equal(low.model, GEMINI_MODEL);
-});
-
-test("Gemini is the default model; AI_MODEL only selects a known preset and anything else falls back", () => {
-  assert.equal(DEFAULT_MODEL, "google/gemini-3.8-flash");
-  assert.equal(DEFAULT_MODEL, GEMINI_MODEL);
-  for (const value of [
-    undefined,
-    null,
-    "",
-    "   ",
-    "google/gemini-3.8-flash",
-    "deepseek/deepseek-v4.1-flash",
-    "~deepseek/deepseek-flash-latest",
-    "DEEPSEEK/DEEPSEEK-V4.1-FLASH-1017",
-    "openai/gpt-5",
-    "__proto__",
-    "toString",
-    "constructor",
-  ])
-    assert.equal(parseModel(value), GEMINI_MODEL, String(value));
-  assert.equal(parseModel("deepseek/deepseek-v4.1-flash-1017"), DEEPSEEK_MODEL);
-  assert.equal(
-    parseModel(" deepseek/deepseek-v4.1-flash-1017 "),
-    DEEPSEEK_MODEL,
-  );
-  assert.equal(buildOpenRouterRequest(input).model, GEMINI_MODEL);
-  assert.equal(providerForModel(GEMINI_MODEL), "google-vertex/global");
-  assert.equal(providerForModel(DEEPSEEK_MODEL), "inference-net/fp8");
-});
-
-test("the DeepSeek preset pins inference.net with mandatory privacy and always sends an explicit reasoning effort", () => {
-  const body = buildOpenRouterRequest(input, "low", DEEPSEEK_MODEL);
-  assert.equal(body.model, "deepseek/deepseek-v4.1-flash-1017");
+test("there is exactly one configuration: no model, provider or reasoning switch", () => {
+  assert.equal(MODEL, "deepseek/deepseek-v4.1-flash-1017");
+  assert.equal(PROVIDER, "mistral/fp8");
+  const body = buildOpenRouterRequest(input);
+  assert.equal(body.model, MODEL);
+  assert.deepEqual(body.reasoning, { effort: "none" });
   assert.deepEqual(body.provider, {
-    only: ["inference-net/fp8"],
+    only: [PROVIDER],
     zdr: true,
     data_collection: "deny",
     allow_fallbacks: false,
     require_parameters: true,
   });
-  // DeepSeek thinks at "high" when no effort is sent, and rejects "medium".
-  assert.deepEqual(body.reasoning, { effort: "low" });
-  assert.deepEqual(
-    buildOpenRouterRequest(input, "medium", DEEPSEEK_MODEL).reasoning,
-    {
-      effort: "high",
-    },
-  );
-  for (const effort of ["low", "medium"] as const) {
-    const reasoning = buildOpenRouterRequest(
-      input,
-      effort,
-      DEEPSEEK_MODEL,
-    ).reasoning;
-    assert.ok(["low", "high"].includes(reasoning.effort));
-  }
+  assert.equal(body.response_format.json_schema.strict, true);
   assert.ok(!("models" in body));
   assert.ok(!("plugins" in body));
+  assert.ok(!("tools" in body));
 });
 
-test("switching the model changes only the model, provider and reasoning mapping, never the prompt, schema or limits", () => {
-  const gemini = buildOpenRouterRequest(input, "low", GEMINI_MODEL);
-  const deepseek = buildOpenRouterRequest(input, "low", DEEPSEEK_MODEL);
-  assert.deepEqual(gemini.reasoning, { effort: "low" });
-  assert.deepEqual(gemini.provider.only, ["google-vertex/global"]);
-  assert.deepEqual(deepseek.messages, gemini.messages);
-  assert.deepEqual(deepseek.response_format, gemini.response_format);
-  assert.equal(deepseek.response_format.json_schema.strict, true);
-  assert.equal(deepseek.max_tokens, gemini.max_tokens);
-  assert.equal(deepseek.service_tier, gemini.service_tier);
-  assert.deepEqual(
-    { ...deepseek.provider, only: undefined },
-    { ...gemini.provider, only: undefined },
-  );
-});
-
-test("a DeepSeek request is sent as configured and its model and provider appear in latency telemetry", async () => {
-  const measurements: unknown[] = [];
-  let sent: { model?: string; provider?: { only?: string[] } } = {};
-  const value = await analyzeWithGemini(input, "secret", {
-    model: DEEPSEEK_MODEL,
-    fetchImpl: async (_url, init) => {
-      sent = JSON.parse(String(init?.body));
-      return completion();
-    },
-    onProviderLatency: (measurement) => measurements.push(measurement),
-  });
-  assert.deepEqual(value, providerResult);
-  assert.equal(sent.model, "deepseek/deepseek-v4.1-flash-1017");
-  assert.deepEqual(sent.provider?.only, ["inference-net/fp8"]);
-  assert.equal((measurements[0] as { model: string }).model, DEEPSEEK_MODEL);
+test("TEMPORARY: only WiNGR 1.0's consent selects Gemini; it changes model, provider and effort only", () => {
+  assert.equal(aiConfigurationFor(AI_CONSENT_VERSION), AI_CONFIGURATION);
+  assert.equal(aiConfigurationFor("unknown"), AI_CONFIGURATION);
   assert.equal(
-    (measurements[0] as { provider: string }).provider,
-    "inference-net/fp8",
+    aiConfigurationFor(LEGACY_AI_CONSENT_VERSION),
+    LEGACY_AI_CONFIGURATION,
+  );
+  const current = buildOpenRouterRequest(input);
+  const legacy = buildOpenRouterRequest(input, LEGACY_AI_CONFIGURATION);
+  assert.equal(legacy.model, "google/gemini-3.8-flash");
+  assert.deepEqual(legacy.reasoning, { effort: "low" });
+  assert.deepEqual(legacy.provider, {
+    ...current.provider,
+    only: ["google-vertex/global"],
+  });
+  assert.deepEqual(
+    { ...legacy, model: current.model, provider: current.provider, reasoning: current.reasoning },
+    current,
   );
 });

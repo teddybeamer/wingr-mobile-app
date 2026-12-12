@@ -7,17 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  Alert,
-  Linking,
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { Alert, Linking, StyleSheet, Text, View } from "react-native";
 
 import {
   AI_CONSENT_PARAGRAPHS,
@@ -26,7 +16,9 @@ import {
   aiConsent,
   type ConsentState,
 } from "../lib/ai-consent";
-import { CTAButton } from "../onboarding/components/CTAButton";
+import { colors, spacing, typography } from "../theme";
+import { ActionButton } from "./ActionButton";
+import { DialogModal } from "./DialogModal";
 
 export type EnsureConsentResult = "granted" | "declined" | "unavailable";
 
@@ -36,7 +28,7 @@ type AiConsentContextValue = {
   // The answer from the server (or a still valid cache of it), without asking.
   checkState(): Promise<ConsentState>;
   // Before an AI feature: resolves "granted" without asking when the user has
-  // already accepted, asks (popup) when consent is missing, and "unavailable"
+  // already accepted, asks (dialog) when consent is missing, and "unavailable"
   // when the answer could not be determined (the user is NOT asked in that case).
   // "declined" means the user tapped "No, thanks": nothing is recorded, and the
   // next call asks again.
@@ -65,13 +57,12 @@ export async function openPrivacyPolicy() {
 
 type DialogResult = "granted" | "declined";
 
-// The popup is handed back only after it has finished closing (iOS reports that
-// through onDismiss; the timer covers platforms that do not). The caller can then
-// open the image picker straight away: iOS drops a native picker that is
-// presented while this modal is still on its way out.
+// The answer is handed back only after the dialog has finished closing (the timer
+// covers a missed event). The caller can then open the image picker straight
+// away: iOS drops a native picker that is presented while a modal is closing.
 const DISMISS_FALLBACK_MS = 700;
 
-// Holds the consent popup and the functions the app uses to ask for, save and
+// Holds the consent dialog and the functions the app uses to ask for, save and
 // withdraw consent. Nothing here decides access: every AI request is checked by
 // the server, and this only keeps the user informed and asks at the right time.
 export function AiConsentProvider({ children }: { children: ReactNode }) {
@@ -99,6 +90,8 @@ export function AiConsentProvider({ children }: { children: ReactNode }) {
 
   const settle = useCallback(
     (result: DialogResult) => {
+      // Already answered, and only waiting for the dialog to close.
+      if (resultRef.current) return;
       resultRef.current = result;
       setVisible(false);
       setBusy(false);
@@ -108,7 +101,7 @@ export function AiConsentProvider({ children }: { children: ReactNode }) {
   );
 
   const openDialog = useCallback(() => {
-    // Two requests at once share one popup.
+    // Two requests at once share one dialog.
     if (dialogRef.current) return dialogRef.current;
     const dialog = new Promise<DialogResult>((resolve) => {
       resolverRef.current = resolve;
@@ -162,8 +155,6 @@ export function AiConsentProvider({ children }: { children: ReactNode }) {
     [accept, ensureConsent],
   );
 
-  // If saving fails the popup stays open with an error, so the user can try again
-  // or choose "No, thanks".
   const handleAccept = async () => {
     if (busy) return;
     setBusy(true);
@@ -176,138 +167,79 @@ export function AiConsentProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  // "No, thanks" records nothing and closes the popup. It is shown again the next
-  // time an AI feature needs consent.
+  // Not while a choice is being saved: closing then could answer "declined" to a
+  // consent that was accepted.
   const handleDecline = () => {
-    if (busy) return;
-    settle("declined");
+    if (!busy) settle("declined");
   };
 
   return (
     <AiConsentContext.Provider value={value}>
       {children}
-      <Modal
-        animationType="fade"
-        onDismiss={finish}
-        onRequestClose={handleDecline}
-        statusBarTranslucent
-        transparent
+      <DialogModal
+        onClose={handleDecline}
+        onClosed={finish}
         visible={visible}
       >
-        <View style={styles.backdrop}>
-          <SafeAreaView edges={["top", "bottom"]} style={styles.safeArea}>
-            <View accessibilityViewIsModal style={styles.card}>
-              <ScrollView
-                bounces={false}
-                contentContainerStyle={styles.content}
-                showsVerticalScrollIndicator={false}
-              >
-                <Text accessibilityRole="header" style={styles.title}>
-                  {AI_CONSENT_TITLE}
-                </Text>
-                {AI_CONSENT_PARAGRAPHS.map((paragraph) => (
-                  <Text key={paragraph} style={styles.body}>
-                    {paragraph}
-                  </Text>
-                ))}
-                {failed ? (
-                  <Text accessibilityRole="alert" style={styles.error}>
-                    WiNGR couldn’t save your choice. Please check your
-                    connection and try again.
-                  </Text>
-                ) : null}
-              </ScrollView>
-              <View style={styles.buttons}>
-                <CTAButton
-                  containerStyle={styles.buttonSlot}
-                  disabled={busy}
-                  height={56}
-                  label="No, thanks"
-                  onPress={handleDecline}
-                  variant="secondary"
-                />
-                <CTAButton
-                  containerStyle={styles.buttonSlot}
-                  height={56}
-                  label="I Accept"
-                  loading={busy}
-                  onPress={() => void handleAccept()}
-                />
-              </View>
-              <Pressable
-                accessibilityRole="link"
-                hitSlop={8}
-                onPress={() => void openPrivacyPolicy()}
-              >
-                <Text style={styles.link}>Privacy Policy</Text>
-              </Pressable>
+        <View style={styles.content}>
+          <Text accessibilityRole="header" style={styles.title}>
+            {AI_CONSENT_TITLE}
+          </Text>
+          {AI_CONSENT_PARAGRAPHS.map((paragraph) => (
+            <Text key={paragraph} style={styles.body}>
+              {paragraph}
+            </Text>
+          ))}
+          {failed ? (
+            <Text accessibilityRole="alert" style={styles.error}>
+              WiNGR couldn’t save your choice. Please try again.
+            </Text>
+          ) : null}
+          <View style={styles.buttons}>
+            <View style={styles.buttonSlot}>
+              <ActionButton
+                disabled={busy}
+                label="No, thanks"
+                onPress={handleDecline}
+                size="compact"
+                variant="secondary"
+              />
             </View>
-          </SafeAreaView>
+            <View style={styles.buttonSlot}>
+              <ActionButton
+                disabled={busy}
+                label="I Accept"
+                onPress={() => void handleAccept()}
+                size="compact"
+                variant="primary"
+              />
+            </View>
+          </View>
+          <Text
+            accessibilityRole="link"
+            onPress={() => void openPrivacyPolicy()}
+            style={styles.link}
+          >
+            Privacy Policy
+          </Text>
         </View>
-      </Modal>
+      </DialogModal>
     </AiConsentContext.Provider>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    backgroundColor: "rgba(0, 0, 0, 0.72)",
-    flex: 1,
-  },
-  safeArea: {
-    alignItems: "center",
-    flex: 1,
-    justifyContent: "center",
-    paddingHorizontal: 16,
-  },
-  card: {
-    backgroundColor: "#151515",
-    borderColor: "#333337",
-    borderRadius: 28,
-    borderWidth: 1,
-    gap: 16,
-    maxHeight: "100%",
-    maxWidth: 480,
-    padding: 24,
-    width: "100%",
-  },
-  content: {
-    gap: 12,
-  },
-  title: {
-    color: "#FFFFFF",
-    fontFamily: "ClashDisplay",
-    fontSize: 26,
-    fontWeight: "700",
-    lineHeight: 29,
-  },
-  body: {
-    color: "#FFFFFF",
-    fontFamily: "ClashGroteskRegular",
-    fontSize: 16,
-    fontWeight: "400",
-    lineHeight: 22,
-  },
-  error: {
-    color: "#FF5A65",
-    fontFamily: "ClashGroteskRegular",
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  buttons: {
-    flexDirection: "row",
-    gap: 12,
-  },
-  buttonSlot: {
-    flex: 1,
-    width: "auto",
-  },
+  body: { ...typography.body, color: "#000000" },
+  buttonSlot: { flex: 1 },
+  buttons: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.xs },
+  content: { gap: spacing.md, padding: spacing.md },
+  error: { ...typography.body, color: colors.red500 },
   link: {
+    ...typography.body,
     alignSelf: "center",
-    color: "#A3A3A3",
-    fontFamily: "ClashGroteskRegular",
-    fontSize: 14,
-    lineHeight: 20,
+    color: colors.neutral500,
+    paddingVertical: spacing.xs,
     textDecorationLine: "underline",
   },
+  title: { ...typography.h2, color: "#000000" },
 });

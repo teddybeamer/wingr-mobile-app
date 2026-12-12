@@ -15,8 +15,8 @@ test("limit notice uses local English date/time, rounds up, and dismisses", (t) 
     ["2026-12-31T22:59:59Z", "1 January at 00:00"],
   ]) {
     assert.deepEqual(getReplyErrorPresentation({ code: "usage_limit", message: "old message", retryAt }), {
-      title: "Reply limit reached",
-      message: `You’ve reached your reply limit. You’ll get more replies on ${expected}.`,
+      title: "Time for a short break",
+      message: `You’ve used WiNGR a lot today. You can keep going on ${expected}.`,
       primaryLabel: "Got it",
       dismiss: true,
     });
@@ -27,8 +27,8 @@ test("missing and invalid timestamps produce the safe limit fallback", () => {
   for (const retryAt of [undefined, "", "PRIVATE", "2026-02-30T12:00:00Z", "2026-10-09", "2026-10-09T25:00:00Z"]) {
     assert.equal(parseRetryAt(retryAt), undefined);
     assert.deepEqual(getReplyErrorPresentation({ code: "usage_limit", message: "old message", retryAt }), {
-      title: "Reply limit reached",
-      message: "You’ve reached your reply limit. Please check back later.",
+      title: "Time for a short break",
+      message: "You’ve used WiNGR a lot today. Please check back later.",
       primaryLabel: "Got it",
       dismiss: true,
     });
@@ -41,4 +41,17 @@ test("other errors keep their original message and retry action", () => {
   assert.deepEqual(getReplyErrorPresentation({ code: "provider", message: "Provider unavailable" }), {
     title: "Something went wrong", message: "Provider unavailable", primaryLabel: "Try again", dismiss: false,
   });
+});
+
+test("the paywall discloses the same fair use limit that the database enforces", async () => {
+  const { readdirSync, readFileSync } = await import("node:fs");
+  const latest = readdirSync("supabase/migrations")
+    .filter((name) => readFileSync(`supabase/migrations/${name}`, "utf8").includes("function public.reserve_ai_generation"))
+    .sort()
+    .at(-1)!;
+  const migration = readFileSync(`supabase/migrations/${latest}`, "utf8");
+  const paywall = readFileSync("onboarding/screens/PaywallScreen.tsx", "utf8").replace(/\s+/g, " ");
+  assert.match(migration, /requested_limit := 300;/);
+  assert.match(migration, /requested_window := interval '24 hours';/);
+  assert.match(paywall, /Fair use: up to 300 AI generations per 24 hours\./);
 });

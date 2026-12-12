@@ -2,7 +2,6 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { handleConversationRequest } from "../_shared_v2/analyze-conversation.ts";
 import { createSupabaseConsentVerifier } from "../_shared/ai-consent.ts";
 import { createRevenueCatEntitlementVerifier } from "../_shared/revenuecat-entitlement.ts";
-import { parseModel, parseReasoningEffort } from "../_shared_v2/openrouter.ts";
 import { createSupabaseUsageLimiter } from "../_shared_v2/usage-limit.ts";
 import {
   createDeviceCheckOnboardingTrialManager,
@@ -77,7 +76,9 @@ const callerClient = createClient(supabaseUrl, publishableKey, {
 });
 
 Deno.serve((request) =>
-  handleConversationRequest(request, Deno.env.get("OPENROUTER_API_KEY") ?? "", {
+  // The key with the strict ZDR guardrail (DeepSeek on Mistral, WiNGR 1.1).
+  // TEMPORARY: WiNGR 1.0's Gemini requests use the existing key, legacyApiKey.
+  handleConversationRequest(request, Deno.env.get("OPENROUTER_ZDR_API_KEY") ?? "", {
     consentVerifier,
     entitlementVerifier,
     async getVerifiedUserId(accessToken) {
@@ -85,11 +86,8 @@ Deno.serve((request) =>
       if (error || typeof data?.claims?.sub !== "string") return null;
       return data.claims.sub;
     },
+    legacyApiKey: Deno.env.get("OPENROUTER_API_KEY") ?? "",
     onboardingTrialManager,
-    // Gemini unless the AI_MODEL secret names another preset (staging evaluation).
-    model: parseModel(Deno.env.get("AI_MODEL")),
-    // Defaults to low; only the exact value "medium" changes it.
-    reasoningEffort: parseReasoningEffort(Deno.env.get("AI_REASONING_EFFORT")),
     usageLimiter,
   }),
 );
