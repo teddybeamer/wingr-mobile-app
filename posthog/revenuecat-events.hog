@@ -1,0 +1,68 @@
+// WiNGR: RevenueCat events (PostHog → Data pipelines → Transformations).
+// Guide: posthog/README.md
+//
+// Keeps a RevenueCat event only when it carries the app's own analytics ID
+// ($posthogUserId). Without that attribute (Share Usage Data is off, an app
+// version without the link, or a deleted account) RevenueCat falls back to the
+// account ID, and the event is dropped before it is stored.
+
+// In the sandbox project, change this to 'sandbox'.
+let environment := 'production'
+
+// The app's own events pass through untouched.
+if (substring(event.event, 1, 3) != 'rc_') {
+    return event
+}
+
+let distinctId := event.distinct_id
+let accountId := event.properties?.app_user_id
+
+if (empty(distinctId) or empty(accountId)) {
+    return null
+}
+if (distinctId == accountId or distinctId == event.properties?.original_app_user_id) {
+    return null
+}
+if (has(event.properties?.aliases, distinctId) or substring(distinctId, 1, 15) == '$RCAnonymousID:') {
+    return null
+}
+
+// Account and transaction identifiers, customer attributes and the IP address
+// of RevenueCat's server. Everything else is kept, also fields added later.
+let removed := [
+    'app_user_id',
+    'original_app_user_id',
+    'aliases',
+    'transaction_id',
+    'original_transaction_id',
+    'subscriber_attributes',
+    '$ip'
+]
+
+fun clean(source, removedKeys, account) {
+    let result := {}
+    for (let key, value in source) {
+        // $geoip_* here is the location of RevenueCat's server, not the user's.
+        let isServerLocation := substring(key, 1, 7) == '$geoip_' or substring(key, 1, 15) == '$initial_geoip_'
+        if (not has(removedKeys, key) and not isServerLocation and value != account) {
+            result[key] := value
+        }
+    }
+    return result
+}
+
+let properties := clean(event.properties, removed, accountId)
+if (not empty(event.properties?.$set)) {
+    properties['$set'] := clean(event.properties?.$set, removed, accountId)
+}
+if (not empty(event.properties?.$set_once)) {
+    properties['$set_once'] := clean(event.properties?.$set_once, removed, accountId)
+}
+
+// Stops the GeoIP transformation from overwriting the user's location.
+properties['$geoip_disable'] := true
+properties['rc_environment'] := environment
+
+let returnEvent := event
+returnEvent.properties := properties
+return returnEvent

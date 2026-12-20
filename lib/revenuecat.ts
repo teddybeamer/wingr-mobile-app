@@ -6,6 +6,7 @@ import Purchases, {
   type PurchasesOfferings,
   type PurchasesPackage,
 } from "react-native-purchases";
+import { analyticsIdentity } from "./analytics-identity";
 import { getSupabaseRequestAuthentication } from "./supabase-auth";
 import {
   createRevenueCatIdentityCoordinator,
@@ -94,6 +95,8 @@ export function initializeRevenueCat(authenticatedUserId?: string) {
         configure: (configuration) => Purchases.configure(configuration),
         logIn: (userId) => Purchases.logIn(userId),
       });
+      // In the background: analytics must not delay the launch.
+      void analyticsIdentity.link(appUserID);
       return true;
     })().catch((error) => {
       initializationPromise = null;
@@ -115,6 +118,7 @@ export function subscribeToRevenueCatCustomerInfo(
 
 export async function clearRevenueCatIdentity() {
   initializationPromise = null;
+  await analyticsIdentity.unlink();
   await revenueCatIdentity.clear(() => Purchases.logOut());
 }
 
@@ -138,6 +142,8 @@ export async function purchaseRevenueCatPackage(
   selectedPackage: PurchasesPackage,
 ): Promise<MakePurchaseResult> {
   await requireRevenueCat();
+  // The purchase or trial starts with the analytics ID in place (short wait).
+  await analyticsIdentity.beforePurchase();
   return Purchases.purchasePackage(selectedPackage);
 }
 
