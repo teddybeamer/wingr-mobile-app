@@ -1,11 +1,12 @@
 import * as Haptics from "expo-haptics";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
 import {
   openPrivacyPolicy,
   useAiConsent,
 } from "../../components/AiConsentProvider";
 import { AI_CONSENT_PARAGRAPHS } from "../../lib/ai-consent";
+import { posthog } from "../../lib/posthog";
 import { CTAButton } from "../components/CTAButton";
 import { OnboardingHeader } from "../components/OnboardingHeader";
 import type { OnboardingScreenProps } from "../types/onboarding";
@@ -28,6 +29,13 @@ export function PrivacyScreen({
   const { accept } = useAiConsent();
   const [saving, setSaving] = useState(false);
 
+  useEffect(() => {
+    posthog.capture("ai_consent_shown", {
+      flow: "onboarding",
+      source: "onboarding_privacy",
+    });
+  }, []);
+
   const continueOnboarding = () => {
     if (onPrimaryAction) {
       void onPrimaryAction();
@@ -37,6 +45,10 @@ export function PrivacyScreen({
   };
 
   const handleDecline = () => {
+    posthog.capture("ai_consent_declined", {
+      flow: "onboarding",
+      source: "onboarding_privacy",
+    });
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     continueOnboarding();
   };
@@ -50,12 +62,20 @@ export function PrivacyScreen({
     const saved = await accept();
     setSaving(false);
     if (!saved) {
+      posthog.capture("ai_consent_save_failed", {
+        flow: "onboarding",
+        source: "onboarding_privacy",
+      });
       Alert.alert(
         "Couldn’t save your choice",
         "Please check your connection and try again.",
       );
       return;
     }
+    posthog.capture("ai_consent_accepted", {
+      flow: "onboarding",
+      source: "onboarding_privacy",
+    });
     continueOnboarding();
   };
 

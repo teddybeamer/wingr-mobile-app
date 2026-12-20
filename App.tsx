@@ -63,6 +63,7 @@ import { getLaunchDestination, type LaunchDestination } from "./lib/launch-splas
 import { LaunchSplash } from "./components/LaunchSplash";
 import {
   AiConsentProvider,
+  type ConsentFlow,
   useAiConsent,
 } from "./components/AiConsentProvider";
 import { fontFamilies } from "./theme";
@@ -293,13 +294,13 @@ function WingrApp({
   useEffect(() => {
     if (error?.errorCode !== "ai_consent_required") return;
     conversation.clearError();
-    void invalidateAiConsent().then(() => ensureConsent());
+    void invalidateAiConsent().then(() => ensureConsent("pro"));
   }, [error?.id]);
 
   useEffect(() => {
     if (opener.error?.code !== "ai_consent_required") return;
     opener.clearError();
-    void invalidateAiConsent().then(() => ensureConsent());
+    void invalidateAiConsent().then(() => ensureConsent("openers"));
   }, [opener.error?.id]);
 
   useEffect(() => {
@@ -402,6 +403,7 @@ function WingrApp({
   };
 
   const handlePickScreenshotForUpload = async () => {
+    posthog.capture("screenshot_upload_pressed", { flow: "pro" });
     const screenshotUri = await pickScreenshot();
     if (!screenshotUri) return;
 
@@ -446,10 +448,14 @@ function WingrApp({
 
   const handlePaywallRestorePurchases = async () => {
     posthog.capture("paywall_restore_started");
+    const restoringDuringOnboarding = screen === "onboarding";
 
     try {
       const unlocked = await restoreAndComplete({
         onComplete: async () => {
+          if (restoringDuringOnboarding) {
+            posthog.capture("onboarding_completed", { method: "restore" });
+          }
           setIsPaywallMoreVisible(false);
           await handleEnterLanding();
         },
@@ -475,8 +481,8 @@ function WingrApp({
   // Asks for AI consent when it is missing. Nothing is sent without it (the
   // server refuses), and a declined or unverifiable answer leaves the user where
   // they are with the rest of the app working.
-  const requireAiConsent = async () => {
-    const consent = await ensureConsent();
+  const requireAiConsent = async (flow: ConsentFlow) => {
+    const consent = await ensureConsent(flow);
     if (consent === "unavailable") {
       Alert.alert(
         "Couldn’t check your AI sharing choice",
@@ -499,7 +505,7 @@ function WingrApp({
       return;
     }
 
-    if (!(await requireAiConsent())) return;
+    if (!(await requireAiConsent("pro"))) return;
 
     setScreen("analyzing");
     const result = await conversation.analyzeScreenshot();
@@ -516,6 +522,7 @@ function WingrApp({
 
   // Start Conversation: the same steps as Get Replies, with a profile screenshot.
   const handlePickProfileScreenshot = async () => {
+    posthog.capture("screenshot_upload_pressed", { flow: "openers" });
     const screenshotUri = await opener.pickScreenshot();
     if (!screenshotUri) return;
     playUploadReveal();
@@ -527,7 +534,7 @@ function WingrApp({
       await handlePickProfileScreenshot();
       return;
     }
-    if (!(await requireAiConsent())) return;
+    if (!(await requireAiConsent("openers"))) return;
 
     setScreen("startAnalyzing");
     const result = await opener.generateStarters();
@@ -537,7 +544,7 @@ function WingrApp({
   };
 
   const handleGetAnotherOpener = async () => {
-    if (!(await requireAiConsent())) return false;
+    if (!(await requireAiConsent("openers"))) return false;
     return opener.getAnotherOpener();
   };
 
@@ -546,7 +553,7 @@ function WingrApp({
   };
 
   const handleRefreshReplies = async () => {
-    if (!(await requireAiConsent())) return false;
+    if (!(await requireAiConsent("pro"))) return false;
     return refreshReplies();
   };
 
@@ -722,6 +729,7 @@ function WingrApp({
             <RepliesScreen
               actionLabel="Get Opener"
               stageBackdrop={START_STAGE_BACKDROP_IMAGE}
+              analyticsFlow="openers"
               copyEvent="opener_copied"
               insight={<TheAngleCard angle={opener.angle} />}
               isGeneratingReplies={opener.isGeneratingOpener}

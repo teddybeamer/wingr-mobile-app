@@ -128,15 +128,24 @@ export function useOpenerFlow() {
     try {
       const permission =
         await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!permission.granted)
+      if (!permission.granted) {
+        capture("photo_permission_denied", {
+          can_ask_again: permission.canAskAgain,
+          flow: "openers",
+        });
         throw new Error("Photo access is needed to choose a picture of them.");
+      }
+      capture("image_picker_opened", { flow: "openers" });
       const result = await ImagePicker.launchImageLibraryAsync({
         allowsEditing: false,
         mediaTypes: ["images"],
         quality: 1,
       });
       const uri = result.canceled ? null : result.assets[0]?.uri;
-      if (!uri) return null;
+      if (!uri) {
+        capture("image_picker_cancelled", { flow: "openers" });
+        return null;
+      }
       screenshotRef.current = uri;
       setSelectedScreenshotUri(uri);
       resetResults();

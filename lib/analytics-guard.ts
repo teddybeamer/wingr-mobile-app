@@ -18,8 +18,20 @@
 export const ANALYTICS_EVENTS = [
   // Onboarding
   "onboarding_started",
+  "onboarding_step_viewed",
   "onboarding_step_advanced",
+  "onboarding_upload_skipped",
   "onboarding_completed",
+  // Choosing a screenshot (onboarding, Get Replies and Openers)
+  "screenshot_upload_pressed",
+  "photo_permission_denied",
+  "image_picker_opened",
+  "image_picker_cancelled",
+  // AI consent (Privacy step and the consent popup)
+  "ai_consent_shown",
+  "ai_consent_accepted",
+  "ai_consent_declined",
+  "ai_consent_save_failed",
   // Get Replies
   "screenshot_selected",
   "screenshot_analysis_started",
@@ -62,14 +74,17 @@ const ALLOWED_EVENTS: ReadonlySet<string> = new Set(ANALYTICS_EVENTS);
 // WiNGR's own properties, plus the version fields of the lifecycle events. The
 // lifecycle `url` (the link that opened the app) is deliberately not allowed.
 export const ANALYTICS_PROPERTIES = [
+  "can_ask_again",
   "duration_ms",
   "error_code",
   "failure_reason",
   "flow",
   "http_status",
+  "method",
   "output_contract",
   "plan",
   "previous_tone",
+  "source",
   "step_id",
   "step_index",
   "tone",

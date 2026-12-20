@@ -2,6 +2,7 @@ import { GallerySend } from "@solar-icons/react-native/Linear";
 import * as Haptics from "expo-haptics";
 import { Image, StyleSheet, View } from "react-native";
 import Animated, { Easing, FadeInDown } from "react-native-reanimated";
+import { posthog } from "../../lib/posthog";
 import { CTAButton } from "../components/CTAButton";
 import type { OnboardingScreenProps } from "../types/onboarding";
 import { createOnboardingUploadActions } from "../upload-actions";
@@ -22,6 +23,7 @@ export function UploadScreenShotScreen(props: OnboardingScreenProps) {
   });
 
   const chooseScreenshot = async () => {
+    posthog.capture("screenshot_upload_pressed", { flow: "onboarding" });
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     await actions.chooseScreenshot();
   };

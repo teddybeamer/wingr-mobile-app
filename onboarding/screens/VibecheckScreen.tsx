@@ -84,6 +84,7 @@ export function VibecheckScreen(props: OnboardingScreenProps) {
             vibeCheck={conversation.vibeCheck}
           />
           <RepliesContent
+            analyticsFlow="onboarding"
             isGenerating={conversation.repliesStatus === "generating"}
             maxReplies={1}
             onRefreshReplies={conversation.refreshReplies}
