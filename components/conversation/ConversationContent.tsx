@@ -764,8 +764,9 @@ type RepliesContentProps = {
   presentation?: RepliesContentPresentation;
   showControls?: boolean;
   showTypingIndicator?: boolean;
-  // Analytics event sent when a card is copied.
+  // Analytics event sent when a card is copied, and the flow it is sent with.
   copyEvent?: string;
+  analyticsFlow?: "onboarding" | "pro" | "openers";
 };
 
 export function RepliesContent({
@@ -782,6 +783,7 @@ export function RepliesContent({
   showTypingIndicator = false,
   maxReplies,
   copyEvent = "reply_copied",
+  analyticsFlow = "pro",
 }: RepliesContentProps) {
   const [copiedReplyId, setCopiedReplyId] = useState<string | null>(null);
   const [copyAnimationVersion, setCopyAnimationVersion] = useState(0);
@@ -802,7 +804,7 @@ export function RepliesContent({
     if (didCopy) {
       setCopiedReplyId(reply.id);
       setCopyAnimationVersion((version) => version + 1);
-      posthog.capture(copyEvent, { tone: reply.tone });
+      posthog.capture(copyEvent, { flow: analyticsFlow, tone: reply.tone });
     }
   };
 

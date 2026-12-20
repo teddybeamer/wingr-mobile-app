@@ -52,6 +52,7 @@ const REPLIES_SCREEN = {
 // The Angle (`insight`), its title and its own labels.
 export function RepliesScreen({
   actionLabel,
+  analyticsFlow,
   copyEvent,
   insight,
   isGeneratingReplies,
@@ -70,6 +71,7 @@ export function RepliesScreen({
   vibeCheck,
 }: {
   actionLabel?: string;
+  analyticsFlow?: "pro" | "openers";
   copyEvent?: string;
   // Replaces the Vibe Check card.
   insight?: ReactNode;
@@ -339,6 +341,7 @@ export function RepliesScreen({
               </View>
             ) : null}
             <RepliesContent
+              analyticsFlow={analyticsFlow}
               copyEvent={copyEvent}
               isGenerating={isGeneratingReplies}
               lastGeneratedReplyId={lastGeneratedReplyId}

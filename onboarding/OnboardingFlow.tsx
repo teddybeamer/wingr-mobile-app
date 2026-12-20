@@ -112,7 +112,7 @@ function OnboardingFlowContent({
   const completeOnboarding = useCallback(async () => {
     conversation.reset();
     setAnalysisFailureCount(0);
-    posthog.capture("onboarding_completed");
+    posthog.capture("onboarding_completed", { method: "purchase" });
     await onComplete();
   }, [conversation, onComplete]);
   const {
@@ -130,6 +130,16 @@ function OnboardingFlowContent({
     totalSteps,
   } = useOnboardingFlow(completeOnboarding, initialStepId);
   const ScreenComponent = screenMap[currentStep.id];
+  // Once each time a step comes into view, so the funnel shows how far users
+  // get even on steps without the shared Continue button (Choose Screenshot,
+  // Paywall) and on the first step of a resumed onboarding.
+  useEffect(() => {
+    posthog.capture("onboarding_step_viewed", {
+      step_id: currentStep.id,
+      step_index: currentIndex,
+      total_steps: totalSteps,
+    });
+  }, [currentStep.id]);
   const isUploadStep = currentStep.id === "uploadScreenshot";
   const isVibeStep = currentStep.id === "vibecheck";
   const stepCanContinue = isUploadStep
@@ -160,7 +170,7 @@ function OnboardingFlowContent({
       ) {
         await invalidateAiConsent();
         conversation.clearError();
-        if ((await ensureConsent()) !== "granted") {
+        if ((await ensureConsent("onboarding")) !== "granted") {
           setAnalysisFailureCount(0);
           goToStep("testimonials", { replaceCurrent: true });
           return "declined" as const;
@@ -200,7 +210,7 @@ function OnboardingFlowContent({
   // Choose Screenshot. When the choice cannot be checked the user also stays
   // where they are and can try again.
   const consentGranted = async () => {
-    const consent = await ensureConsent();
+    const consent = await ensureConsent("onboarding");
     if (consent === "granted") return true;
     if (consent === "unavailable") {
       Alert.alert(
@@ -313,6 +323,7 @@ function OnboardingFlowContent({
         onSelectChoice={selectChoice}
         onSkip={() => {
           if (isUploadStep) {
+            posthog.capture("onboarding_upload_skipped");
             goToStep("testimonials");
             return;
           }

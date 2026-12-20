@@ -104,21 +104,30 @@ export function useConversationFlow(flow: ConversationFlowName = "pro") {
     try {
       const permission =
         await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!permission.granted)
+      if (!permission.granted) {
+        capture("photo_permission_denied", {
+          can_ask_again: permission.canAskAgain,
+          flow,
+        });
         throw new Error("Photo access is needed to choose a chat screenshot.");
+      }
+      capture("image_picker_opened", { flow });
       const result = await ImagePicker.launchImageLibraryAsync({
         allowsEditing: false,
         mediaTypes: ["images"],
         quality: 1,
       });
       const uri = result.canceled ? null : result.assets[0]?.uri;
-      if (!uri) return null;
+      if (!uri) {
+        capture("image_picker_cancelled", { flow });
+        return null;
+      }
       screenshotRef.current = uri;
       setSelectedScreenshotUri(uri);
       contextRef.current = "";
       setExtraContext("");
       resetGeneratedState({ preserveTone });
-      capture("screenshot_selected");
+      capture("screenshot_selected", { flow });
       return uri;
     } catch (failure) {
       setError({
@@ -172,7 +181,7 @@ export function useConversationFlow(flow: ConversationFlowName = "pro") {
     const startedAt = Date.now();
     capture(
       append ? "reply_generation_started" : "screenshot_analysis_started",
-      { output_contract: AI_OUTPUT_CONTRACT },
+      { flow, output_contract: AI_OUTPUT_CONTRACT },
     );
     try {
       const onboardingDeviceCheck = isOnboardingGeneration
@@ -199,6 +208,7 @@ export function useConversationFlow(flow: ConversationFlowName = "pro") {
       capture(append ? "reply_generated" : "screenshot_analysis_completed", {
         tone,
         duration_ms: Date.now() - startedAt,
+        flow,
         output_contract: AI_OUTPUT_CONTRACT,
       });
       return "ready" as const;
@@ -265,6 +275,7 @@ export function useConversationFlow(flow: ConversationFlowName = "pro") {
     )) === "ready";
   const changeTone = async (tone: ReplyTone) => {
     capture("reply_tone_changed", {
+      flow,
       tone,
       previous_tone: toneRef.current,
     });

@@ -13,6 +13,7 @@ export function RepliesScreen(props: OnboardingScreenProps) {
     <OnboardingScreenScaffold {...props}>
       {hasReplies ? (
         <RepliesContent
+          analyticsFlow="onboarding"
           isGenerating={conversation.repliesStatus === "generating"}
           maxReplies={1}
           onRefreshReplies={conversation.refreshReplies}

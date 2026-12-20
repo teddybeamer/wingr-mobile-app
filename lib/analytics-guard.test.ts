@@ -47,6 +47,33 @@ test("content never leaves the device, even if a property carries it by mistake"
   assert.deepEqual(result, { event: "reply_copied", properties: {} });
 });
 
+test("onboarding, picker and consent events keep only their codes", () => {
+  assert.deepEqual(
+    sanitizeAnalyticsEvent({
+      event: "photo_permission_denied",
+      properties: { can_ask_again: false, flow: "onboarding", uri: "file:///a.png" },
+    }),
+    {
+      event: "photo_permission_denied",
+      properties: { can_ask_again: false, flow: "onboarding" },
+    },
+  );
+  assert.deepEqual(
+    sanitizeAnalyticsEvent({
+      event: "ai_consent_declined",
+      properties: { flow: "pro", source: "prompt" },
+    }),
+    { event: "ai_consent_declined", properties: { flow: "pro", source: "prompt" } },
+  );
+  assert.deepEqual(
+    sanitizeAnalyticsEvent({
+      event: "onboarding_completed",
+      properties: { method: "restore", source: "Restored my purchase" },
+    }),
+    { event: "onboarding_completed", properties: { method: "restore" } },
+  );
+});
+
 test("taps, screens, exceptions and unknown events are dropped", () => {
   for (const event of [
     "$autocapture",
