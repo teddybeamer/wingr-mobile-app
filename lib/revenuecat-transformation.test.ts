@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-// Tests the LOGIC of posthog/revenuecat-events.hog by translating its few
+// Tests the LOGIC of the transformations in posthog/*.hog by translating its few
 // constructs to JavaScript. It does not run PostHog's own Hog engine: PostHog's
 // test panel is the final check (see posthog/README.md).
 type HogEvent = {
@@ -40,13 +40,15 @@ const has = (list: unknown, item: unknown) =>
 const substring = (value: string, start: number, length: number) =>
   value.slice(start - 1, start - 1 + length);
 
-const transform = (event: HogEvent) =>
-  compile(readFileSync("posthog/revenuecat-events.hog", "utf8"))(
+const run = (file: string, event: HogEvent) =>
+  compile(readFileSync(`posthog/${file}.hog`, "utf8"))(
     structuredClone(event),
     empty,
     has,
     substring,
   );
+const transform = (event: HogEvent) => run("revenuecat-events", event);
+const guard = (event: HogEvent) => run("revenuecat-guard", event);
 
 const ACCOUNT_ID = "11111111-2222-4333-8444-555555555555";
 const ANALYTICS_ID = "01993b7e-0000-7000-8000-000000000001";
@@ -161,4 +163,19 @@ test("the app's own events are not touched", () => {
     };
     assert.deepEqual(transform(event), event);
   }
+});
+
+test("the guard drops what the first transformation did not clean, and nothing else", () => {
+  const linked = revenueCatEvent("rc_renewal_event", ANALYTICS_ID);
+  // The first transformation failed: PostHog passes the event on unchanged.
+  assert.equal(guard(linked), null);
+  const cleaned = transform(linked);
+  assert.ok(cleaned);
+  assert.deepEqual(guard(cleaned), cleaned);
+  const own: HogEvent = {
+    event: "reply_copied",
+    distinct_id: ANALYTICS_ID,
+    properties: { tone: "playful" },
+  };
+  assert.deepEqual(guard(own), own);
 });
