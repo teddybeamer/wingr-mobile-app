@@ -6,19 +6,20 @@ Appen giver RevenueCat sit PostHog-ID (`$posthogUserId`). RevenueCat sender dere
 |---|---|
 | `lib/analytics-identity-core.ts` | Koblingen: hvornår ID'et sendes, tømmes og prøves igen |
 | `lib/analytics-identity.ts` | Forbinder den med PostHog- og RevenueCat-SDK'erne |
-| `posthog/revenuecat-events.hog` | Transformationen, der indsættes i PostHog |
+| `posthog/revenuecat-events.hog` | Transformation 1: kobler, renser og kasserer |
+| `posthog/revenuecat-guard.hog` | Transformation 2: kasserer det, nr. 1 ikke fik renset |
 
 ## 1. PostHog, trin for trin
 
 Menunavne kan afvige lidt fra det, du ser.
 
-1. Opret et nyt projekt i samme EU-organisation: **WiNGR Sandbox**. Testkøb skal hertil, fordi RevenueCats dokumenterede events ikke har noget felt, der viser sandbox.
+1. Opret en ny **organisation** på EU Cloud: **WiNGR Sandbox**. Gratisplanen har kun ét projekt pr. organisation, men man kan have flere organisationer. Testkøb skal hertil, fordi RevenueCats dokumenterede events ikke har noget felt, der viser sandbox.
 2. Åbn **WiNGR Sandbox** → **Data pipelines → Transformations → New → Custom transformation**.
 3. Navn: `RevenueCat events`. Sæt ingen filtre. Koden lader selv appens egne events passere.
 4. Erstat hele koden med indholdet af `posthog/revenuecat-events.hog`. Ret `let environment := 'production'` til `'sandbox'`.
-5. Kør de tre tests nedenfor i testpanelet, før du aktiverer den.
-6. Gentag trin 2-5 i **produktionsprojektet** med `'production'`. Gem den **deaktiveret**. Aktivér den, når den nye appversion frigives (se afsnit 3).
-7. Se efter aktivering på fanerne **Metrics** og **Logs**. `failed` skal være 0: fejler koden, gemmer PostHog eventet **uændret**, altså med konto-ID.
+5. Kør de tre tests nedenfor i testpanelet, før du aktiverer den. Opret derefter transformation nr. 2, `RevenueCat guard`, med indholdet af `posthog/revenuecat-guard.hog`. Den skal ligge **sidst**. Ligger den først, kasserer den alle `rc_*`-events, og det ses med det samme i testen.
+6. Gentag trin 2-5 i **produktionsprojektet** med `'production'`. Gem begge **deaktiveret**. Aktivér dem, når den nye appversion frigives (se afsnit 3): **først `RevenueCat events`, derefter `RevenueCat guard`**. PostHog flytter en transformation bagerst, når den aktiveres, så den sidst aktiverede kører sidst. Aktiveres nr. 1 igen senere, skal nr. 2 slås fra og til bagefter.
+7. Se efter aktivering på fanerne **Metrics** og **Logs**. `failed` skal være 0: fejler nr. 1, sender PostHog eventet uændret videre, og nr. 2 kasserer det.
 8. Åbn det første rigtige `rc_*`-event, og tjek, at der ikke er ukendte ID-felter.
 
 Rækkefølgen i forhold til GeoIP er ligegyldig. Koden både slår GeoIP fra for `rc_*`-events og fjerner en serverplacering, der allerede er sat.
@@ -79,7 +80,7 @@ Rækkefølgen i forhold til GeoIP er ligegyldig. Koden både slår GeoIP fra for
 
 `non_subscription_purchase` og `subscription_paused` (kun Google Play) er ikke relevante nu.
 
-4. **Sales reporting:** vælg brutto eller netto, og lad det stå. Skiftes det senere, kan tallene ikke sammenlignes.
+4. **Sales reporting:** vælg **brutto**, og lad det stå. RevenueCat sender kun ét beløb pr. event, og de dokumenterede events har intet felt med Apples andel. Netto kan beregnes i en insight-formel (`A * 0.85` eller `A * 0.7`, afhængigt af jeres sats). De præcise nettotal ligger i RevenueCat.
 5. **Apps → iOS → Apple Server to Server notification settings:** tjek, at notifikationer er sat op for både Production og Sandbox. De gør opsigelser og udløb hurtigere, og refunderinger mere pålidelige.
 6. Lad **Track new purchases from server-to-server notifications** være **slået fra**. Ellers kan RevenueCat behandle et køb, før appens ID er nået frem, og eventet sendes ikke igen.
 
@@ -138,7 +139,8 @@ Sæt de samme to variabler foran `npm start`, når Metro startes igen. I sandbox
 | 12 | Flytilstand: åbn appen, og tryk på køb | Højst 2 sekunders ekstra ventetid og den normale købsfejl |
 | 13 | Geninstallér | Nyt distinct ID hos samme RevenueCat-kunde. Nye events går til den nye profil |
 | 14 | Slet kontoen under et aktivt abonnement | Attributten er tom på den gamle kunde. Senere fornyelser kasseres |
-| 15 | Produktionsprojektet | Ingen af testens events findes her |
+| 15 | Kør i PostHogs SQL-editor: `SELECT distinct_id, count(DISTINCT person_id) FROM events GROUP BY distinct_id HAVING count(DISTINCT person_id) > 1` | Ingen rækker: hvert distinct ID har præcis én person |
+| 16 | Produktionsprojektet | Ingen af testens events findes her |
 
 **Refundering** kan ikke testes i appen, fordi den ikke har en refunderingsfunktion. Tjek den første rigtige refundering.
 
@@ -164,6 +166,9 @@ Ingen profiler bliver slået sammen.
 - **Totaler** hentes i RevenueCat. PostHog mangler brugere med opt-out og gamle appversioner.
 - **Opsigelser** er `rc_trial_cancelled_event` **og** `rc_cancellation_event`.
 - **Omsætning:** RevenueCat skriver, at `revenue` er i USD, men et af deres eksempler viser EUR. Tjek `currency` på et rigtigt event.
+- **Funnels** virker på både anonyme og identificerede events. Brug "unique users": person-ID'et beregnes ud fra distinct ID, og der er ingen sammenlægninger.
+- **Kohorter, lifecycle og filtre på personegenskaber** virker ikke for brugere uden personprofil, altså dem der aldrig har haft et abonnementsevent.
+- **Hvor ofte mangler koblingen?** Lav en funnel i vilkårlig rækkefølge med 1 dags vindue: `onboarding_completed` (`method = purchase`) og `rc_trial_started_event` eller `rc_initial_purchase_event`. Dem, der mangler trin 2, blev ikke koblet.
 - **Segmentering på abonnement:** brug en kohorte ("har udført `rc_cancellation_event`"). Appens events indeholder ikke selv abonnementsstatus.
 
 ## 7. Release blockers

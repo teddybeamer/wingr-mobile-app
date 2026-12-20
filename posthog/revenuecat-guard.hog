@@ -1,0 +1,9 @@
+// WiNGR: safety net after "RevenueCat events". Create it second, so it runs last.
+//
+// PostHog stores an event unchanged when a transformation fails. The first one
+// marks every event it has cleaned with rc_environment; a RevenueCat event
+// without that mark still holds the account ID, so it is dropped.
+if (substring(event.event, 1, 3) == 'rc_' and empty(event.properties?.rc_environment)) {
+    return null
+}
+return event
