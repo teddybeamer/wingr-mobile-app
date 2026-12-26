@@ -23,8 +23,9 @@ export function ActionButton({
   label: string;
   leading?: ReactNode;
   onPress: () => void;
-  // "compact" is the 14 px label used inside the dialogs.
-  size?: "compact" | "default";
+  // "compact" is the 14 px label used inside the dialogs, "large" the 20 px
+  // label (4 px gap to the icon) of the onboarding buttons.
+  size?: "compact" | "default" | "large";
   trailing?: ReactNode;
   variant: "primary" | "secondary" | "danger";
 }) {
@@ -42,6 +43,7 @@ export function ActionButton({
       onPress={onPress}
       style={[
         styles.button,
+        size === "large" && styles.buttonLarge,
         isPrimary
           ? styles.primary
           : isDanger
@@ -57,6 +59,7 @@ export function ActionButton({
         style={[
           styles.label,
           size === "compact" && styles.labelCompact,
+          size === "large" && styles.labelLarge,
           isPrimary
             ? styles.labelPrimary
             : isDanger
@@ -82,10 +85,12 @@ const styles = StyleSheet.create({
     padding: spacing.lg,
     width: "100%",
   },
+  buttonLarge: { gap: spacing.xxs },
   danger: { backgroundColor: colors.red900 },
   disabled: { opacity: 0.6 },
   label: { ...typography.titleSemibold16, flexShrink: 1 },
   labelCompact: { ...typography.buttonLabel14 },
+  labelLarge: { ...typography.buttonLabel20 },
   labelDanger: { color: colors.red100 },
   labelPrimary: { color: colors.neutral50 },
   labelSecondary: { color: colors.neutral200 },

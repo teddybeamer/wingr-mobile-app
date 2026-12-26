@@ -19,19 +19,24 @@ export const colors = {
   neutral900: "#171717",
   neutral950: "#0A0A0A",
 
+  blue100: "#DBEAFE",
+  blue200: "#BFDBFE",
   blue400: "#60A5FA",
   blue500: "#3B82F6",
   blue600: "#2563EB",
   blue700: "#1D4ED8",
+  blue800: "#1E40AF",
   blue900: "#1E3A8A",
 
   indigo50: "#EEF2FF",
   indigo100: "#E0E7FF",
+  indigo400: "#818CF8",
   indigo600: "#4F46E5",
   indigo700: "#4338CA",
   indigo900: "#312E81",
   indigo950: "#1E1B4B",
 
+  amber400: "#FBBF24",
   amber500: "#F59E0B",
   amber600: "#D97706",
   amber900: "#78350F",
@@ -40,6 +45,8 @@ export const colors = {
   teal500: "#14B8A6",
   teal600: "#0D9488",
   teal900: "#134E4A",
+
+  stone300: "#D6D3D1",
 
   green200: "#BBF7D0",
   green500: "#22C55E",
