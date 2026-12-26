@@ -26,6 +26,7 @@ import {
 } from "react-native";
 import type { ReplyTone } from "./types/wingr";
 import { OnboardingFlow } from "./onboarding/OnboardingFlow";
+import type { OnboardingStepId } from "./onboarding/types/onboarding";
 import { HomeMoreSheet } from "./components/HomeMoreSheet";
 import { type AppTab, TabBar, useTabBarSpace } from "./components/TabBar";
 import { useConversationFlow } from "./hooks/useConversationFlow";
@@ -76,6 +77,10 @@ import { ScreenshotChosenScreen } from "./screens/ScreenshotChosenScreen";
 // the whole ./dev folder from production bundles.
 const DevPreviewLauncher: ComponentType | null = __DEV__
   ? require("./dev/DevPreviewLauncher").DevPreviewLauncher
+  : null;
+// Dev-only "Open in onboarding" and "Restart onboarding" (see the file).
+const devOnboarding: typeof import("./dev/dev-onboarding") | null = __DEV__
+  ? require("./dev/dev-onboarding")
   : null;
 
 if (Platform.OS === "ios") {
@@ -224,7 +229,7 @@ function WingrApp({
     null,
   );
   const [onboardingInitialStep, setOnboardingInitialStep] = useState<
-    "paywall" | undefined
+    OnboardingStepId | undefined
   >(undefined);
   const [launchError, setLaunchError] = useState(false);
   const [launchRevision, setLaunchRevision] = useState(0);
@@ -241,6 +246,9 @@ function WingrApp({
   const tabBarSpace = useTabBarSpace();
   const uploadRevealVersionRef = useRef(0);
   const launchGenerationRef = useRef(0);
+  // Dev only: onboarding was opened by "Open in onboarding" or "Restart
+  // onboarding", so subscription updates must not move it to Home.
+  const devOnboardingActiveRef = useRef(false);
   const [uploadRevealToken, setUploadRevealToken] = useState<number | null>(
     null,
   );
@@ -309,10 +317,16 @@ function WingrApp({
     let customerInfoRevision = 0;
     const generation = ++launchGenerationRef.current;
 
-    const commitRoute = (route: LaunchRoute, userId: string) => {
+    const commitRoute = (
+      route: LaunchRoute,
+      userId: string,
+      onboardingStep?: OnboardingStepId,
+    ) => {
       if (!mounted || launchGenerationRef.current !== generation) return;
       setAuthenticatedUserId(userId);
-      setOnboardingInitialStep(route === "paywall" ? "paywall" : undefined);
+      setOnboardingInitialStep(
+        onboardingStep ?? (route === "paywall" ? "paywall" : undefined),
+      );
       // Opening the app straight onto Home plays its entrance once. Later
       // commits (subscription updates) do not replay it. (Inlined rather than
       // calling playLandingReveal: this effect is created on the first render,
@@ -340,7 +354,12 @@ function WingrApp({
         markOnboardingCompleted: () =>
           markOnboardingCompleted(userId).catch(() => {}),
       });
-      if (revision === customerInfoRevision) commitRoute(route, userId);
+      if (
+        revision === customerInfoRevision &&
+        !devOnboardingActiveRef.current
+      ) {
+        commitRoute(route, userId);
+      }
     };
 
     void resolveLaunchRoute({
@@ -353,9 +372,16 @@ function WingrApp({
       markOnboardingCompleted: (userId) =>
         markOnboardingCompleted(userId).catch(() => {}),
     })
-      .then(({ route, userId }) => {
+      .then(async ({ route, userId }) => {
+        const openInOnboarding =
+          (await devOnboarding?.shouldOpenInOnboarding()) ?? false;
         if (!mounted || launchGenerationRef.current !== generation) return;
-        commitRoute(route, userId);
+        if (openInOnboarding) {
+          devOnboardingActiveRef.current = true;
+          commitRoute("onboarding", userId, "welcome");
+        } else {
+          commitRoute(route, userId);
+        }
         unsubscribe = subscribeToRevenueCatCustomerInfo((customerInfo) => {
           void routeUpdatedCustomerInfo(customerInfo, userId).catch(() => {
             // Keep the last authoritative route if only a local marker read fails.
@@ -374,6 +400,17 @@ function WingrApp({
       unsubscribe?.();
     };
   }, [launchRevision]);
+
+  useEffect(() => {
+    if (!devOnboarding || !authenticatedUserId) return;
+    return devOnboarding.onRestartOnboarding(() => {
+      devOnboardingActiveRef.current = true;
+      setIsPaywallMoreVisible(false);
+      setOnboardingInitialStep("welcome");
+      setOnboardingInstance((current) => current + 1);
+      setScreen("onboarding");
+    });
+  }, [authenticatedUserId]);
 
   if (!fontsLoaded) {
     return (
@@ -435,6 +472,7 @@ function WingrApp({
   const activeTab = SCREEN_TABS[screen];
 
   const handleEnterLanding = async () => {
+    devOnboardingActiveRef.current = false;
     if (authenticatedUserId) {
       await markOnboardingCompleted(authenticatedUserId).catch(() => {});
     }
