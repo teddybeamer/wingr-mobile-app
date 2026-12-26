@@ -12,6 +12,8 @@ export default {
       bundleIdentifier: 'com.perkristian.wingrmobileapp',
       infoPlist: {
         ITSAppUsesNonExemptEncryption: false,
+        // Smooth edges on rotated views (the tilted welcome cards and pills).
+        UIViewEdgeAntialiasing: true,
       },
     },
     android: {

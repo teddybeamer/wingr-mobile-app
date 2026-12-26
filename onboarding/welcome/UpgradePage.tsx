@@ -2,6 +2,7 @@ import { ArrowRight, Plain2 } from "@solar-icons/react-native/Linear";
 import { BlurView } from "expo-blur";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import {
+  Image,
   type LayoutChangeEvent,
   Platform,
   StyleSheet,
@@ -38,18 +39,23 @@ const PARTY = require("../../assets/images/redesign/welcome/party.jpg");
 const HELMETS = require("../../assets/images/redesign/welcome/helmets.jpg");
 const GUY_AVATAR = require("../../assets/images/redesign/welcome/guy-avatar.png");
 const STORY_AVATAR = require("../../assets/images/redesign/welcome/story-avatar.jpg");
+// White grain, one dot per device pixel on a 3x screen (Figma's noise effect).
+const NOISE = require("../../assets/images/redesign/welcome/noise.png");
 
 // The collage is drawn on the Figma frame's own coordinates (360 wide, from
 // y = 110), and scaled down as a whole only when the screen is too short.
 const CANVAS_WIDTH = 360;
-const CANVAS_HEIGHT = 600;
+// 8 pt more between the cards than in Figma (owner's call, 2026-12-26).
+const EXTRA_GAP = 8;
+const CANVAS_HEIGHT = 600 + 2 * EXTRA_GAP;
 const CANVAS_TOP = 110;
 
 const PLACED_SLACK = 40;
 const CARD_STAGGER_MS = 170;
 const CARD_LAND_MS = 230;
-const BUBBLE_AT_MS = 2 * CARD_STAGGER_MS + 420;
-const CTA_AT_MS = BUBBLE_AT_MS + 220;
+// "Is this an invite" flies in like its card, 0.3 s after it.
+const BUBBLE_AT_MS = CARD_STAGGER_MS + 300;
+const CTA_AT_MS = 2 * CARD_STAGGER_MS + 640;
 const CARD_SPRING = { damping: 13, mass: 0.9, stiffness: 150 };
 // Figma's backdrop blur of 10 px on the pills.
 const TAG_BLUR_INTENSITY = 30;
@@ -110,10 +116,8 @@ export function UpgradePage({
       );
       at(index * CARD_STAGGER_MS + CARD_LAND_MS, haptics.medium);
     });
-    at(BUBBLE_AT_MS, () => {
-      bubble.value = withSpring(1, { damping: 12, stiffness: 260 });
-      haptics.rigid();
-    });
+    bubble.value = withDelay(BUBBLE_AT_MS, withSpring(1, CARD_SPRING));
+    at(BUBBLE_AT_MS + CARD_LAND_MS, haptics.medium);
     at(CTA_AT_MS, () => {
       cta.value = withTiming(1, { duration: 260 });
       haptics.light();
@@ -180,7 +184,7 @@ export function UpgradePage({
               rotation={3}
               width={272.652}
               x={44.02}
-              y={212.35}
+              y={212.35 + EXTRA_GAP}
             />
           </Fly>
           <Fly direction={-1} progress={cards[2]}>
@@ -193,7 +197,7 @@ export function UpgradePage({
               rotation={-3}
               width={267.223}
               x={47.21}
-              y={430.93}
+              y={430.93 + 2 * EXTRA_GAP}
             />
           </Fly>
 
@@ -228,7 +232,7 @@ export function UpgradePage({
               height={197.985}
               left={47.82}
               rotation={3}
-              top={204.44}
+              top={204.44 + EXTRA_GAP}
               width={264.226}
             >
               <StoryCard />
@@ -237,7 +241,7 @@ export function UpgradePage({
               height={43.208}
               left={78.83}
               rotation={3}
-              top={185.62}
+              top={185.62 + EXTRA_GAP}
               width={216.38}
             >
               <Tag
@@ -254,7 +258,7 @@ export function UpgradePage({
               height={177.564}
               left={48.89}
               rotation={-3}
-              top={419.42}
+              top={419.42 + 2 * EXTRA_GAP}
               width={263.156}
             >
               <PhotoCard />
@@ -263,7 +267,7 @@ export function UpgradePage({
               height={45.302}
               left={47.35}
               rotation={-3}
-              top={399.46}
+              top={399.46 + 2 * EXTRA_GAP}
               width={256.325}
             >
               <Tag
@@ -275,7 +279,7 @@ export function UpgradePage({
             </Placed>
           </Fly>
 
-          <Fade progress={bubble}>
+          <Fly direction={1} progress={bubble}>
             <GlowRect
               blur={6}
               fill="#000000"
@@ -284,20 +288,18 @@ export function UpgradePage({
               rotation={3}
               width={230.265}
               x={65.27}
-              y={325.99}
+              y={325.99 + EXTRA_GAP}
             />
-          </Fade>
-          <Placed
-            height={54.496}
-            left={67.71}
-            rotation={3}
-            top={326.59}
-            width={221.127}
-          >
-            <Pop progress={bubble}>
+            <Placed
+              height={54.496}
+              left={67.71}
+              rotation={3}
+              top={326.59 + EXTRA_GAP}
+              width={221.127}
+            >
               <AskBubble />
-            </Pop>
-          </Placed>
+            </Placed>
+          </Fly>
         </View>
       </View>
 
@@ -341,39 +343,6 @@ function Fly({
       {children}
     </Animated.View>
   );
-}
-
-// Fades a whole-canvas layer in.
-function Fade({
-  children,
-  progress,
-}: {
-  children: ReactNode;
-  progress: SharedValue<number>;
-}) {
-  const style = useAnimatedStyle(() => ({
-    opacity: Math.min(1, Math.max(0, progress.value)),
-  }));
-  return (
-    <Animated.View style={[StyleSheet.absoluteFill, style]}>
-      {children}
-    </Animated.View>
-  );
-}
-
-// Pops one element in around its own centre, overshooting a little.
-function Pop({
-  children,
-  progress,
-}: {
-  children: ReactNode;
-  progress: SharedValue<number>;
-}) {
-  const style = useAnimatedStyle(() => ({
-    opacity: Math.min(1, Math.max(0, progress.value)),
-    transform: [{ scale: 0.6 + 0.4 * progress.value }],
-  }));
-  return <Animated.View style={style}>{children}</Animated.View>;
 }
 
 // A rotated element inside the box Figma gives for it (the box of the rotated
@@ -452,7 +421,7 @@ function Tag({
 // "Always know what to say": a short chat.
 function ChatCard() {
   return (
-    <View style={[styles.cardShadow, { borderRadius: 20 }]}>
+    <View style={[styles.chatShadow, { borderRadius: 20 }]}>
       <View style={styles.chatCard}>
         <GlowEllipse
           blur={18.8528}
@@ -516,7 +485,23 @@ function ChatCard() {
             <TypingBubble />
           </View>
         </View>
+        <Grain />
       </View>
+    </View>
+  );
+}
+
+// Figma's monotone noise over a whole card, photos included. iOS does not
+// tile an image with resizeMode "repeat", so the tile is laid out as a grid.
+const NOISE_TILE = 256 / 3;
+const GRAIN_TILES = Array.from({ length: 12 }, (_, index) => index); // 4 × 3
+
+function Grain() {
+  return (
+    <View pointerEvents="none" style={styles.grain}>
+      {GRAIN_TILES.map((index) => (
+        <Image key={index} source={NOISE} style={styles.grainTile} />
+      ))}
     </View>
   );
 }
@@ -582,6 +567,7 @@ function PhotoFrame({
           style={{ left: 114.22 - 2 * 14.6099, top: -14.78 - 2 * 14.6099 }}
         />
         {children}
+        <Grain />
       </View>
     </View>
   );
@@ -701,7 +687,8 @@ const styles = StyleSheet.create({
     fontFamily: fontFamilies.display,
     fontSize: 11,
     fontWeight: "600",
-    width: 135.561,
+    // Figma's text box is 136.84; a little extra keeps "it?" on line two.
+    width: 141,
   },
   blueBubble: {
     backgroundColor: colors.blue800,
@@ -722,7 +709,11 @@ const styles = StyleSheet.create({
     position: "absolute",
     width: CANVAS_WIDTH,
   },
-  cardShadow: { boxShadow: "0px 7.5px 6.3px rgba(0, 0, 0, 0.8)" },
+  cardShadow: { boxShadow: "0px 5.84px 9.74px rgba(0, 0, 0, 0.8)" },
+  chatShadow: {
+    boxShadow:
+      "0px 7.54px 12.57px rgba(0, 0, 0, 0.8), 0px 1px 1px rgba(0, 0, 0, 0.25)",
+  },
   chatCard: {
     backgroundColor: "rgba(23, 23, 23, 0.5)",
     borderColor: colors.primaryBlue,
@@ -747,6 +738,15 @@ const styles = StyleSheet.create({
   collageArea: { flex: 1, marginVertical: spacing.lg },
   cta: { paddingTop: spacing.lg },
   flex: { flex: 1 },
+  grain: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    left: 0,
+    position: "absolute",
+    top: 0,
+    width: 4 * NOISE_TILE,
+  },
+  grainTile: { height: NOISE_TILE, width: NOISE_TILE },
   lightBubble: {
     backgroundColor: colors.neutral100,
     borderBottomLeftRadius: BUBBLE_RADIUS,
