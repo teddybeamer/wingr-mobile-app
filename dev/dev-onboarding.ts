@@ -7,7 +7,8 @@ import * as SecureStore from "expo-secure-store";
 // "Open in onboarding" (on unless switched off in the UI preview): every launch
 // starts onboarding from the first step, also for an account that has finished
 // it or has an active subscription. "Restart onboarding" does the same without
-// relaunching the app.
+// relaunching the app. The flow shortcuts restart it straight at the reply
+// simulator or the story flow, as if that struggle had been picked.
 
 const OPEN_IN_ONBOARDING_KEY = "wingr.dev.open-in-onboarding.v1";
 
@@ -25,8 +26,22 @@ export async function setOpenInOnboarding(open: boolean): Promise<void> {
 type Listener = () => void;
 const restartListeners = new Set<Listener>();
 
-export function restartOnboarding() {
+// Where the welcome pager should start after a restart: the struggle and change
+// answers to assume. WelcomeScreen reads it when it mounts, then clears it.
+export type WelcomeShortcut = { change: string; struggle: string };
+let welcomeShortcut: WelcomeShortcut | null = null;
+
+export function restartOnboarding(shortcut: WelcomeShortcut | null = null) {
+  welcomeShortcut = shortcut;
   restartListeners.forEach((listener) => listener());
+}
+
+export function peekWelcomeShortcut(): WelcomeShortcut | null {
+  return welcomeShortcut;
+}
+
+export function clearWelcomeShortcut() {
+  welcomeShortcut = null;
 }
 
 export function onRestartOnboarding(listener: Listener) {

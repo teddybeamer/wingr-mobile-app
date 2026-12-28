@@ -117,6 +117,29 @@ export function DevPreviewLauncher() {
             <Text style={styles.listItemText}>↺ Restart onboarding</Text>
           </Pressable>
           <Pressable
+            onPress={() => {
+              setOpen(false);
+              restartOnboarding({
+                change: "overthinking",
+                struggle: "overthinking",
+              });
+            }}
+            style={[styles.listItem, styles.devAction]}
+          >
+            <Text style={styles.listItemText}>
+              ↺ Onboarding: reply simulator
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => {
+              setOpen(false);
+              restartOnboarding({ change: "dates", struggle: "starting" });
+            }}
+            style={[styles.listItem, styles.devAction]}
+          >
+            <Text style={styles.listItemText}>↺ Onboarding: story post</Text>
+          </Pressable>
+          <Pressable
             disabled={openInOnboarding === null}
             onPress={toggleOpenInOnboarding}
             style={[styles.listItem, styles.devAction]}

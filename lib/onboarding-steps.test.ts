@@ -1,22 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { AI_CONSENT_TITLE } from "./ai-consent";
 import {
   onboardingFlow,
   onboardingStepOrder,
 } from "../onboarding/data/onboardingConfig";
-import { onboardingContent } from "../onboarding/data/onboardingContent";
 
-test("consent is asked on the Privacy step, right before a screenshot is chosen", () => {
-  assert.equal(onboardingContent.privacy.title, AI_CONSENT_TITLE);
-  assert.equal(
-    onboardingStepOrder[onboardingStepOrder.indexOf("uploadScreenshot") - 1],
-    "privacy",
-  );
-  assert.equal(
-    onboardingStepOrder[onboardingStepOrder.indexOf("uploadScreenshot") + 1],
-    "vibecheck",
-  );
+test("the welcome pager hands over to Testimonials, then the Paywall", () => {
+  // The questions and the reply simulator live inside the welcome step.
+  assert.deepEqual(onboardingStepOrder, ["welcome", "testimonials", "paywall"]);
+});
+
+test("the step a used onboarding reply resumes at is in the flow", () => {
+  // lib/onboarding-progress.ts always resumes at Testimonials.
+  assert.ok(onboardingStepOrder.includes("testimonials"));
 });
 
 test("every onboarding step has content and appears once", () => {

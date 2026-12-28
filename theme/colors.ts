@@ -21,6 +21,7 @@ export const colors = {
 
   blue100: "#DBEAFE",
   blue200: "#BFDBFE",
+  blue300: "#93C5FD",
   blue400: "#60A5FA",
   blue500: "#3B82F6",
   blue600: "#2563EB",
@@ -30,6 +31,7 @@ export const colors = {
 
   indigo50: "#EEF2FF",
   indigo100: "#E0E7FF",
+  indigo300: "#A5B4FC",
   indigo400: "#818CF8",
   indigo600: "#4F46E5",
   indigo700: "#4338CA",

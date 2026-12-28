@@ -15,13 +15,16 @@ import Svg, {
   Defs,
   FeGaussianBlur,
   Filter,
+  LinearGradient,
   Path,
   Rect,
+  Stop,
 } from "react-native-svg";
 
 import { GlowEllipse } from "../../components/GlowEllipse";
 import { WingrLogoMark } from "../../components/WingrLogoMark";
 import { colors, fontFamilies } from "../../theme";
+import { ArrivingText } from "./effects";
 import { haptics } from "./haptics";
 import { type TextGradient, Typewriter } from "./Typewriter";
 
@@ -32,32 +35,11 @@ export const TITLE_GRADIENT: TextGradient = {
   to: colors.blue500,
 };
 
-const POP_SPRING = { damping: 14, mass: 0.7, stiffness: 220 };
-
-// Pops in (scale and fade) once `shown` turns true.
-export function usePopIn(shown: boolean, instant: boolean) {
-  const progress = useSharedValue(shown || instant ? 1 : 0);
-  useEffect(() => {
-    if (!shown) {
-      progress.value = 0;
-      return;
-    }
-    progress.value = instant ? 1 : withSpring(1, POP_SPRING);
-  }, [instant, progress, shown]);
-  return useAnimatedStyle(() => ({
-    opacity: Math.min(1, progress.value),
-    transform: [
-      { translateY: (1 - progress.value) * 10 },
-      { scale: 0.85 + 0.15 * progress.value },
-    ],
-  }));
-}
-
 const RISE_SPRING = { damping: 12, mass: 0.7, stiffness: 240 };
 
-// Rises a little into place and fades in, with a springy landing. Like
-// usePopIn but without the scale: iOS draws scaled photos and text soft until
-// the animation ends.
+// Rises a little into place and fades in, with a springy landing. Nothing on
+// the welcome screens scales: iOS draws scaled photos and text soft until the
+// animation ends.
 export function useRise(shown: boolean, instant: boolean) {
   const progress = useSharedValue(shown || instant ? 1 : 0);
   useEffect(() => {
@@ -76,11 +58,13 @@ export function useRise(shown: boolean, instant: boolean) {
 // Two-line page title, typed line by line. A line marked `gradient` uses the
 // blue/100 to blue/500 fill.
 export function WelcomeTitle({
+  fontSize = 32,
   instant,
   lines,
   onDone,
   play,
 }: {
+  fontSize?: number;
   instant: boolean;
   lines: { gradient?: boolean; text: string }[];
   onDone?: () => void;
@@ -100,7 +84,7 @@ export function WelcomeTitle({
             else setCurrent(index + 1);
           }}
           play={play && current >= index}
-          style={styles.titleText}
+          style={[styles.titleText, { fontSize }]}
           text={line.text}
         />
       ))}
@@ -363,8 +347,20 @@ export function PhoneCard({
   );
 }
 
-// Emma's message in the phone.
-export function TheirMessage({ text }: { text: string }) {
+// Emma's message in the phone. With `arriving`, the bubble shows "•••" first
+// and the text fades in once `arriving.play` turns true.
+export function TheirMessage({
+  arriving,
+  text,
+}: {
+  arriving?: { instant: boolean; onDone?: () => void; play: boolean };
+  text: string;
+}) {
+  const body = (
+    <Text maxFontSizeMultiplier={1.2} style={styles.theirText}>
+      {text}
+    </Text>
+  );
   return (
     <View style={styles.theirRow}>
       <OnlineAvatar
@@ -373,9 +369,17 @@ export function TheirMessage({ text }: { text: string }) {
         source={EMMA_AVATAR}
       />
       <View style={styles.theirBubble}>
-        <Text maxFontSizeMultiplier={1.2} style={styles.theirText}>
-          {text}
-        </Text>
+        {arriving ? (
+          <ArrivingText
+            instant={arriving.instant}
+            onDone={arriving.onDone}
+            play={arriving.play}
+          >
+            {body}
+          </ArrivingText>
+        ) : (
+          body
+        )}
       </View>
     </View>
   );
@@ -397,6 +401,55 @@ export function MyMessage({ text }: { text: string }) {
           {text}
         </Text>
       </View>
+    </View>
+  );
+}
+
+// Emma's Instagram-style story (Figma b2/b3): the photo with her name and the
+// progress bar at the top and the caption over a dark fade at the bottom. It
+// fills the width it is given; positions are fractions of the 296 × 307 frame.
+const EMMA_STORY = require("../../assets/images/redesign/welcome/emma-story.jpg");
+
+export function StoryCard({ caption }: { caption: string }) {
+  const fadeId = `storyFade${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
+  return (
+    <View style={styles.story}>
+      <View style={styles.storyPhoto}>
+        <Image
+          accessibilityIgnoresInvertColors
+          resizeMode="stretch"
+          source={EMMA_STORY}
+          style={styles.storyImage}
+        />
+      </View>
+      <Svg height="59.6%" style={styles.storyFade} width="100%">
+        <Defs>
+          <LinearGradient id={fadeId} x1="0" x2="0" y1="0" y2="1">
+            <Stop offset="0" stopColor="#0A0A0A" stopOpacity={0} />
+            <Stop offset="1" stopColor="#0A0A0A" stopOpacity={0.8} />
+          </LinearGradient>
+        </Defs>
+        <Rect fill={`url(#${fadeId})`} height="100%" width="100%" />
+      </Svg>
+      <View style={styles.storyBars}>
+        <View style={styles.storyTrack} />
+        <View style={styles.storyProgress} />
+      </View>
+      <View style={styles.storyUser}>
+        <CroppedImage
+          crop={EMMA_AVATAR_CROP}
+          height={14}
+          radius={7}
+          source={EMMA_AVATAR}
+          width={14}
+        />
+        <Text maxFontSizeMultiplier={1} style={styles.storyName}>
+          Emma.culate
+        </Text>
+      </View>
+      <Text maxFontSizeMultiplier={1.2} style={styles.storyCaption}>
+        {caption}
+      </Text>
     </View>
   );
 }
@@ -458,6 +511,63 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "500",
     letterSpacing: 0.014,
+  },
+  story: {
+    aspectRatio: 296 / 307,
+    borderRadius: 30,
+    overflow: "hidden",
+    width: "100%",
+  },
+  storyBars: {
+    height: 2.423,
+    left: "8.13%",
+    position: "absolute",
+    top: "7.89%",
+    width: "83.74%",
+  },
+  storyCaption: {
+    color: colors.white,
+    fontFamily: fontFamilies.displayMedium,
+    fontSize: 20,
+    left: "10.49%",
+    position: "absolute",
+    top: "74.25%",
+    width: "68.12%",
+  },
+  storyFade: { bottom: 0, left: 0, position: "absolute" },
+  storyImage: {
+    height: "128.56%",
+    left: 0,
+    position: "absolute",
+    top: "-2.78%",
+    width: "100%",
+  },
+  storyName: {
+    color: colors.neutral300,
+    fontFamily: fontFamilies.displayMedium,
+    fontSize: 14,
+  },
+  storyPhoto: { ...StyleSheet.absoluteFill },
+  storyProgress: {
+    backgroundColor: colors.neutral300,
+    borderRadius: 8,
+    height: "100%",
+    position: "absolute",
+    width: "52.91%",
+  },
+  storyTrack: {
+    backgroundColor: colors.neutral500,
+    borderRadius: 8,
+    height: "100%",
+    width: "100%",
+  },
+  storyUser: {
+    alignItems: "center",
+    flexDirection: "row",
+    gap: 6,
+    left: "8.13%",
+    position: "absolute",
+    top: "10.26%",
   },
   theirBubble: {
     backgroundColor: colors.neutral800,

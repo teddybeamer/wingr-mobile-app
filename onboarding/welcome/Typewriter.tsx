@@ -13,7 +13,14 @@ import { haptics } from "./haptics";
 // Fast enough to feel instant, slow enough to read as typing.
 export const TYPE_CHAR_MS = 22;
 
-type Line = { start: number; text: string; y: number; height: number };
+type Line = {
+  height: number;
+  // Characters the line covers, a line break after it included.
+  length: number;
+  start: number;
+  text: string;
+  y: number;
+};
 
 // Mixes two #RRGGBB colours.
 function mix(from: string, to: string, amount: number) {
@@ -143,8 +150,18 @@ export function Typewriter({
     // Map each laid-out line to its first character (code points, as typed).
     let start = 0;
     const measured = event.nativeEvent.lines.map((line) => {
-      const length = Array.from(line.text).length;
-      const result = { height: line.height, start, text: line.text, y: line.y };
+      let length = Array.from(line.text).length;
+      // A hard line break may be left out of the line's text; count it.
+      if (!line.text.endsWith("\n") && characters[start + length] === "\n") {
+        length += 1;
+      }
+      const result = {
+        height: line.height,
+        length,
+        start,
+        text: line.text,
+        y: line.y,
+      };
       start += length;
       return result;
     });
@@ -163,7 +180,7 @@ export function Typewriter({
       {lines ? (
         <View pointerEvents="none" style={StyleSheet.absoluteFill}>
           {lines.map((line) => {
-            const length = Array.from(line.text).length;
+            const length = line.length;
             const typedInLine = Math.min(
               length,
               Math.max(0, count - line.start),

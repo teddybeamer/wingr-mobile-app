@@ -7,90 +7,60 @@ import {
   goToOnboardingStep,
 } from "../onboarding/navigation-history";
 
-test("generated reply history returns from Testimonials to Your Reply", () => {
-  let navigation = createOnboardingNavigation("uploadScreenshot");
-  navigation = advanceOnboardingNavigation(navigation);
-  assert.equal(navigation.currentStepId, "vibecheck");
-  navigation = advanceOnboardingNavigation(navigation);
-  assert.equal(navigation.currentStepId, "testimonials");
-  assert.equal(goBackInOnboarding(navigation).currentStepId, "vibecheck");
+test("onboarding starts at the welcome step", () => {
+  assert.equal(createOnboardingNavigation().currentStepId, "welcome");
 });
 
-test("generated reply path advances from Testimonials directly to Paywall and back", () => {
-  let navigation = createOnboardingNavigation("uploadScreenshot");
-  navigation = advanceOnboardingNavigation(navigation);
+test("Welcome advances to Testimonials, then the Paywall, and back", () => {
+  let navigation = createOnboardingNavigation();
   navigation = advanceOnboardingNavigation(navigation);
   assert.equal(navigation.currentStepId, "testimonials");
-
   navigation = advanceOnboardingNavigation(navigation);
   assert.equal(navigation.currentStepId, "paywall");
 
   navigation = goBackInOnboarding(navigation);
   assert.equal(navigation.currentStepId, "testimonials");
-  assert.equal(goBackInOnboarding(navigation).currentStepId, "vibecheck");
+  navigation = goBackInOnboarding(navigation);
+  assert.equal(navigation.currentStepId, "welcome");
+  assert.deepEqual(goBackInOnboarding(navigation), navigation);
 });
 
-test("Skip history returns from Testimonials to Choose Screenshot", () => {
-  let navigation = createOnboardingNavigation("uploadScreenshot");
-  navigation = goToOnboardingStep(navigation, "testimonials");
-  assert.equal(navigation.currentStepId, "testimonials");
-  assert.equal(
-    goBackInOnboarding(navigation).currentStepId,
-    "uploadScreenshot",
-  );
+test("advancing past the Paywall stays on the Paywall", () => {
+  const paywall = createOnboardingNavigation("paywall");
+  assert.deepEqual(advanceOnboardingNavigation(paywall), paywall);
 });
 
-test("Skip history never visits Your Reply", () => {
+test("going to a step keeps the current one in history", () => {
   const navigation = goToOnboardingStep(
-    createOnboardingNavigation("uploadScreenshot"),
-    "testimonials",
+    createOnboardingNavigation(),
+    "paywall",
   );
-  assert.equal(navigation.history.includes("vibecheck"), false);
-  assert.equal(navigation.currentStepId === "vibecheck", false);
-});
-
-test("Skip path advances from Testimonials directly to Paywall and back", () => {
-  let navigation = goToOnboardingStep(
-    createOnboardingNavigation("uploadScreenshot"),
-    "testimonials",
-  );
-
-  navigation = advanceOnboardingNavigation(navigation);
   assert.equal(navigation.currentStepId, "paywall");
-
-  navigation = goBackInOnboarding(navigation);
-  assert.equal(navigation.currentStepId, "testimonials");
-  assert.equal(
-    goBackInOnboarding(navigation).currentStepId,
-    "uploadScreenshot",
-  );
+  assert.deepEqual(navigation.history, ["welcome"]);
+  assert.equal(goBackInOnboarding(navigation).currentStepId, "welcome");
 });
 
-test("DeviceCheck-blocked onboarding replaces the no-reply Vibe Check with Testimonials", () => {
-  let navigation = createOnboardingNavigation("uploadScreenshot");
-  navigation = advanceOnboardingNavigation(navigation);
-  assert.equal(navigation.currentStepId, "vibecheck");
-
-  navigation = goToOnboardingStep(navigation, "testimonials", {
+test("replaceCurrent drops the current step from history", () => {
+  let navigation = advanceOnboardingNavigation(createOnboardingNavigation());
+  navigation = goToOnboardingStep(navigation, "paywall", {
     replaceCurrent: true,
   });
-  assert.equal(navigation.currentStepId, "testimonials");
-  assert.deepEqual(navigation.history, ["uploadScreenshot"]);
-  assert.equal(navigation.history.includes("vibecheck"), false);
-  assert.equal(goBackInOnboarding(navigation).currentStepId, "uploadScreenshot");
-
-  navigation = advanceOnboardingNavigation(navigation);
   assert.equal(navigation.currentStepId, "paywall");
-  assert.equal(goBackInOnboarding(navigation).currentStepId, "testimonials");
+  assert.deepEqual(navigation.history, ["welcome"]);
 });
 
-test("recovery cannot navigate back to Your Reply without a usable local reply", () => {
+test("going to the current step changes nothing", () => {
+  const navigation = advanceOnboardingNavigation(createOnboardingNavigation());
+  assert.equal(goToOnboardingStep(navigation, "testimonials"), navigation);
+});
+
+test("recovery at Testimonials cannot navigate back", () => {
   const restoredClaim = createOnboardingNavigation("testimonials");
   assert.deepEqual(goBackInOnboarding(restoredClaim), restoredClaim);
 
-  let defensiveRecovery = createOnboardingNavigation("uploadScreenshot");
-  defensiveRecovery = advanceOnboardingNavigation(defensiveRecovery);
-  assert.equal(defensiveRecovery.currentStepId, "vibecheck");
+  let defensiveRecovery = advanceOnboardingNavigation(
+    createOnboardingNavigation(),
+  );
   defensiveRecovery = goToOnboardingStep(defensiveRecovery, "testimonials", {
     resetHistory: true,
   });

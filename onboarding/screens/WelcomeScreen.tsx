@@ -11,24 +11,27 @@ import Animated, {
 import { posthog } from "../../lib/posthog";
 import { colors } from "../../theme";
 import type { OnboardingScreenProps } from "../types/onboarding";
-import { CookingPage } from "../welcome/CookingPage";
+import { flowFor, wrapUpMessages } from "../welcome/flows";
 import { haptics } from "../welcome/haptics";
-import { MovePage, VIBES } from "../welcome/MovePage";
+import { MessagesPage } from "../welcome/MessagesPage";
+import { MovePage } from "../welcome/MovePage";
 import {
   AGE_QUESTION,
   CHANGE_QUESTION,
   QuestionPage,
   STRUGGLE_QUESTION,
 } from "../welcome/QuestionPage";
+import { ResultPage } from "../welcome/ResultPage";
 import { SituationPage } from "../welcome/SituationPage";
 import { UpgradePage } from "../welcome/UpgradePage";
 
 // The welcome: full-height pages stacked vertically. The user moves down
 // through them: "Let’s cook" scrolls to WiNGR's messages, "Sounds Good" to
-// three questions (age, struggle, what would change; Figma WelcomeScreen3-5),
-// each with its own Continue, then "What’s your move?", whose "Send message"
-// scrolls to the result. Each page plays its animation once it has landed.
-// Continue on the last page goes to the next onboarding step.
+// three questions (age, struggle, what would change; Figma WelcomeScreen3-5).
+// The struggle picks the flow (see flows.ts): WiNGR recalls the situation (a),
+// "What’s your move?" on Emma's chat or story (b), the result (c), and WiNGR's
+// personal wrap-up (d), which then hands over to the next onboarding step
+// (testimonials). Each page plays its animation once it has landed.
 
 const PAGE = {
   upgrade: 0,
@@ -36,21 +39,44 @@ const PAGE = {
   age: 2,
   struggle: 3,
   change: 4,
-  move: 5,
-  cooking: 6,
+  recall: 5,
+  move: 6,
+  result: 7,
+  wrapUp: 8,
 } as const;
-const PAGE_COUNT = 7;
+const PAGE_COUNT = 9;
 // How long the scroll to each page takes.
-const SCROLL_MS = [0, 650, 520, 420, 420, 520, 520];
+const SCROLL_MS = [0, 650, 520, 420, 420, 520, 520, 520, 520];
+// Time to read WiNGR's last message before the page moves on.
+const RECALL_LINGER_MS = 900;
+const WRAP_UP_LINGER_MS = 1500;
 const SCROLL_EASING = Easing.bezier(0.65, 0, 0.35, 1);
+
+// Dev-only flow shortcuts from the UI menu (see dev/dev-onboarding.ts); not
+// part of production bundles.
+const devOnboarding: typeof import("../../dev/dev-onboarding") | null = __DEV__
+  ? require("../../dev/dev-onboarding")
+  : null;
 
 export function WelcomeScreen({ onNext }: OnboardingScreenProps) {
   const instant = useReducedMotion();
+  // Dev only: the UI menu's flow shortcuts start at "remember the situation".
+  const [shortcut] = useState(
+    () => devOnboarding?.peekWelcomeShortcut() ?? null,
+  );
+  useEffect(() => devOnboarding?.clearWelcomeShortcut(), []);
+  const startPage = shortcut ? PAGE.recall : 0;
   const [height, setHeight] = useState(0);
-  const [page, setPage] = useState(0);
+  const [page, setPage] = useState<number>(startPage);
   // The page that has finished scrolling into view; it plays its animation.
-  const [landed, setLanded] = useState(0);
-  const [message, setMessage] = useState<string>(VIBES[0].text);
+  const [landed, setLanded] = useState<number>(startPage);
+  // The answers that shape the flow. They are not saved or sent anywhere.
+  const [struggle, setStruggle] = useState<string | null>(
+    shortcut?.struggle ?? null,
+  );
+  const [change, setChange] = useState<string | null>(shortcut?.change ?? null);
+  const [moveIndex, setMoveIndex] = useState(0);
+  const flow = flowFor(struggle);
   const offset = useSharedValue(0);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
 
@@ -98,9 +124,9 @@ export function WelcomeScreen({ onNext }: OnboardingScreenProps) {
     scrollTo(PAGE.situation);
   };
 
-  const handleSend = (text: string) => {
-    setMessage(text);
-    scrollTo(PAGE.cooking);
+  const handleSend = (index: number) => {
+    setMoveIndex(index);
+    scrollTo(PAGE.result);
   };
 
   // One full-height page; only the one in view is read out by screen readers.
@@ -151,7 +177,10 @@ export function WelcomeScreen({ onNext }: OnboardingScreenProps) {
             <QuestionPage
               active={landed === PAGE.struggle}
               instant={instant}
-              onContinue={() => scrollTo(PAGE.change)}
+              onContinue={(choice) => {
+                setStruggle(choice);
+                scrollTo(PAGE.change);
+              }}
               question={STRUGGLE_QUESTION}
             />,
           )}
@@ -160,25 +189,54 @@ export function WelcomeScreen({ onNext }: OnboardingScreenProps) {
             <QuestionPage
               active={landed === PAGE.change}
               instant={instant}
-              onContinue={() => scrollTo(PAGE.move)}
+              onContinue={(choice) => {
+                setChange(choice);
+                scrollTo(PAGE.recall);
+              }}
               question={CHANGE_QUESTION}
+            />,
+          )}
+          {renderPage(
+            PAGE.recall,
+            <MessagesPage
+              active={landed === PAGE.recall}
+              instant={instant}
+              key={`recall-${flow.kind}`}
+              lingerMs={RECALL_LINGER_MS}
+              messages={flow.recall}
+              onDone={() => scrollTo(PAGE.move)}
             />,
           )}
           {renderPage(
             PAGE.move,
             <MovePage
               active={landed === PAGE.move}
+              flow={flow}
               instant={instant}
+              key={`move-${flow.kind}`}
               onSend={handleSend}
             />,
           )}
           {renderPage(
-            PAGE.cooking,
-            <CookingPage
-              active={landed === PAGE.cooking}
+            PAGE.result,
+            <ResultPage
+              active={landed === PAGE.result}
+              flow={flow}
               instant={instant}
-              message={message}
-              onContinue={onNext}
+              key={`result-${flow.kind}-${moveIndex}`}
+              moveIndex={moveIndex}
+              onContinue={() => scrollTo(PAGE.wrapUp)}
+            />,
+          )}
+          {renderPage(
+            PAGE.wrapUp,
+            <MessagesPage
+              active={landed === PAGE.wrapUp}
+              instant={instant}
+              key={`wrap-up-${struggle}-${change}`}
+              lingerMs={WRAP_UP_LINGER_MS}
+              messages={wrapUpMessages(struggle, change)}
+              onDone={onNext}
             />,
           )}
         </Animated.View>

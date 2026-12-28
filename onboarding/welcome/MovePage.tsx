@@ -15,29 +15,38 @@ import {
   spacing,
   surfaces,
 } from "../../theme";
+import type { Flow } from "./flows";
 import { haptics } from "./haptics";
-import { PhoneCard, TheirMessage, usePopIn, WelcomeTitle } from "./parts";
+import {
+  PhoneCard,
+  StoryCard,
+  TheirMessage,
+  useRise,
+  WelcomeTitle,
+} from "./parts";
 
-// WelcomeScreen3 (Figma 7189:1660): Emma's opener and three replies to pick from.
+// "What’s your move?" (Figma b / b2): Emma's chat message or her story, and
+// three replies to pick from. "Send message" lights up once one is picked.
 
-export const VIBES = [
-  { emoji: "😊", text: "depends who you ask" },
-  { emoji: "🔥", text: "only according to my mom and one airbnb host" },
-  { emoji: "😎", text: "and yet here you are" },
-] as const;
-
+const CARD_AFTER_TITLE_MS = 80;
+const OPTIONS_AFTER_CARD_MS = 260;
 const OPTION_STAGGER_MS = 90;
 
 export function MovePage({
   active,
+  flow,
   instant,
   onSend,
 }: {
   active: boolean;
+  flow: Flow;
   instant: boolean;
-  onSend: (message: string) => void;
+  onSend: (moveIndex: number) => void;
 }) {
-  const [optionsShown, setOptionsShown] = useState(instant ? VIBES.length : 0);
+  const [cardShown, setCardShown] = useState(instant);
+  const [optionsShown, setOptionsShown] = useState(
+    instant ? flow.moves.length : 0,
+  );
   const [selected, setSelected] = useState<number | null>(null);
   const cta = useSharedValue(instant ? 1 : 0);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -49,24 +58,27 @@ export function MovePage({
     [],
   );
 
-  const showOptions = () => {
-    if (instant) return;
-    VIBES.forEach((_, index) => {
-      timers.current.push(
-        setTimeout(() => setOptionsShown(index + 1), index * OPTION_STAGGER_MS),
-      );
-    });
-    timers.current.push(
-      setTimeout(() => {
-        cta.value = withTiming(1, { duration: 240 });
-      }, VIBES.length * OPTION_STAGGER_MS),
-    );
+  const at = (ms: number, run: () => void) => {
+    timers.current.push(setTimeout(run, ms));
   };
 
-  const ctaStyle = useAnimatedStyle(() => ({
-    opacity: cta.value,
-    transform: [{ translateY: (1 - cta.value) * 16 }],
-  }));
+  // Once the title has typed in: the card, then the replies, then the button.
+  const showRest = () => {
+    if (instant) return;
+    at(CARD_AFTER_TITLE_MS, () => {
+      setCardShown(true);
+      haptics.medium();
+    });
+    const optionsAt = CARD_AFTER_TITLE_MS + OPTIONS_AFTER_CARD_MS;
+    flow.moves.forEach((_, index) => {
+      at(optionsAt + index * OPTION_STAGGER_MS, () =>
+        setOptionsShown(index + 1),
+      );
+    });
+    at(optionsAt + flow.moves.length * OPTION_STAGGER_MS, () => {
+      cta.value = withTiming(1, { duration: 240 });
+    });
+  };
 
   const choose = (index: number) => {
     haptics.tick();
@@ -76,8 +88,15 @@ export function MovePage({
   const send = () => {
     if (selected === null) return;
     haptics.heavy();
-    onSend(VIBES[selected].text);
+    onSend(selected);
   };
+
+  const cardStyle = useRise(cardShown, instant);
+  const ctaStyle = useAnimatedStyle(() => ({
+    opacity: cta.value,
+    transform: [{ translateY: (1 - cta.value) * 16 }],
+  }));
+  const story = flow.kind === "story";
 
   return (
     <View style={styles.page}>
@@ -89,35 +108,43 @@ export function MovePage({
         <WelcomeTitle
           instant={instant}
           lines={[{ text: "What’s your" }, { gradient: true, text: "move?" }]}
-          onDone={showOptions}
+          onDone={showRest}
           play={active}
         />
-        <View style={styles.card}>
-          <PhoneCard gap={16}>
-            <TheirMessage text="u seem like trouble" />
-          </PhoneCard>
-        </View>
+        <Animated.View
+          style={[story ? styles.storyCard : styles.phoneCard, cardStyle]}
+        >
+          {story ? (
+            <StoryCard caption={flow.opener} />
+          ) : (
+            <PhoneCard gap={16}>
+              <TheirMessage text={flow.opener} />
+            </PhoneCard>
+          )}
+        </Animated.View>
         <View style={styles.spacer} />
-        <View style={styles.options}>
+        <View
+          accessibilityRole="radiogroup"
+          style={[styles.options, story && styles.optionsTight]}
+        >
           <Text maxFontSizeMultiplier={1.2} style={styles.prompt}>
-            pick your vibe:
+            pick your move:
           </Text>
-          {VIBES.map((vibe, index) => (
+          {flow.moves.map((move, index) => (
             <Option
-              emoji={vibe.emoji}
               instant={instant}
-              key={vibe.text}
+              key={move.text}
               onPress={() => choose(index)}
               selected={selected === index}
               shown={index < optionsShown}
-              text={vibe.text}
+              text={move.text}
             />
           ))}
         </View>
       </ScrollView>
 
       <Animated.View
-        pointerEvents={optionsShown === VIBES.length ? "auto" : "none"}
+        pointerEvents={optionsShown === flow.moves.length ? "auto" : "none"}
         style={[styles.cta, ctaStyle]}
       >
         <ActionButton
@@ -128,7 +155,7 @@ export function MovePage({
           trailing={
             <ArrowRight color={colors.neutral100} size={iconSizes.lg} />
           }
-          variant="primary"
+          variant={selected === null ? "inactive" : "primary"}
         />
       </Animated.View>
     </View>
@@ -136,43 +163,37 @@ export function MovePage({
 }
 
 function Option({
-  emoji,
   instant,
   onPress,
   selected,
   shown,
   text,
 }: {
-  emoji: string;
   instant: boolean;
   onPress: () => void;
   selected: boolean;
   shown: boolean;
   text: string;
 }) {
-  const popStyle = usePopIn(shown, instant);
-  // Each option lands with a tap.
+  const riseStyle = useRise(shown, instant);
+  // Each reply lands with a tap.
   useEffect(() => {
     if (shown && !instant) haptics.light();
   }, [instant, shown]);
   return (
-    <Animated.View style={[styles.optionWrap, popStyle]}>
+    <Animated.View style={riseStyle}>
       <Pressable
+        accessibilityLabel={text}
         accessibilityRole="radio"
         accessibilityState={{ checked: selected }}
         onPress={onPress}
-        onPressIn={() => haptics.light()}
         style={({ pressed }) => [
           styles.option,
           selected ? styles.optionSelected : styles.optionIdle,
+          // No scale when pressed: iOS draws scaled text soft.
           pressed && styles.optionPressed,
         ]}
       >
-        <View style={styles.emojiChip}>
-          <Text maxFontSizeMultiplier={1} style={styles.emoji}>
-            {emoji}
-          </Text>
-        </View>
         <Text maxFontSizeMultiplier={1.2} style={styles.optionText}>
           {text}
         </Text>
@@ -182,30 +203,19 @@ function Option({
 }
 
 const styles = StyleSheet.create({
-  card: { marginTop: spacing.xxl },
   cta: { paddingTop: spacing.lg },
-  emoji: { fontSize: 12 },
-  emojiChip: {
-    alignItems: "center",
-    backgroundColor: "rgba(120, 53, 15, 0.5)",
-    borderRadius: 13.333,
-    height: 20,
-    justifyContent: "center",
-    width: 20,
-  },
   option: {
     borderBottomLeftRadius: 14,
     borderBottomRightRadius: 14,
     borderTopLeftRadius: 14,
     borderWidth: 1,
-    gap: 6,
     padding: 13,
   },
   optionIdle: {
     backgroundColor: colors.neutral800,
     borderColor: colors.neutral700,
   },
-  optionPressed: { transform: [{ scale: 0.97 }] },
+  optionPressed: { opacity: 0.85 },
   optionSelected: {
     backgroundColor: surfaces.toneSelected,
     borderColor: colors.blue600,
@@ -215,19 +225,20 @@ const styles = StyleSheet.create({
     fontFamily: fontFamilies.displayMedium,
     fontSize: 18,
   },
-  optionWrap: { alignSelf: "flex-start", maxWidth: "100%" },
   options: {
     alignSelf: "center",
     gap: spacing.lg,
     maxWidth: 294,
     width: "100%",
   },
+  optionsTight: { gap: spacing.sm },
   page: {
     flex: 1,
     paddingBottom: spacing.xl,
     paddingHorizontal: spacing.xl,
     paddingTop: spacing.xl,
   },
+  phoneCard: { marginTop: spacing.xxl },
   prompt: {
     color: colors.neutral400,
     fontFamily: fontFamilies.displayMedium,
@@ -235,4 +246,10 @@ const styles = StyleSheet.create({
   },
   scrollContent: { flexGrow: 1 },
   spacer: { flexGrow: 1, minHeight: 24 },
+  storyCard: {
+    alignSelf: "center",
+    marginTop: spacing.xl,
+    maxWidth: 298,
+    width: "100%",
+  },
 });
