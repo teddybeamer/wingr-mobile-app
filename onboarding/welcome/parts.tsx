@@ -53,6 +53,26 @@ export function usePopIn(shown: boolean, instant: boolean) {
   }));
 }
 
+const RISE_SPRING = { damping: 12, mass: 0.7, stiffness: 240 };
+
+// Rises a little into place and fades in, with a springy landing. Like
+// usePopIn but without the scale: iOS draws scaled photos and text soft until
+// the animation ends.
+export function useRise(shown: boolean, instant: boolean) {
+  const progress = useSharedValue(shown || instant ? 1 : 0);
+  useEffect(() => {
+    if (!shown) {
+      progress.value = 0;
+      return;
+    }
+    progress.value = instant ? 1 : withSpring(1, RISE_SPRING);
+  }, [instant, progress, shown]);
+  return useAnimatedStyle(() => ({
+    opacity: Math.min(1, progress.value * 1.5),
+    transform: [{ translateY: (1 - progress.value) * 16 }],
+  }));
+}
+
 // Two-line page title, typed line by line. A line marked `gradient` uses the
 // blue/100 to blue/500 fill.
 export function WelcomeTitle({
@@ -102,7 +122,7 @@ export function WingrBubble({
   play: boolean;
   text: string;
 }) {
-  const popStyle = usePopIn(play, instant);
+  const popStyle = useRise(play, instant);
   useEffect(() => {
     if (play && !instant) haptics.light();
   }, [instant, play]);

@@ -55,6 +55,7 @@ export function Typewriter({
   align = "left",
   charMs = TYPE_CHAR_MS,
   gradient,
+  gradientFrom = 0,
   hapticEvery = 2,
   instant = false,
   onDone,
@@ -65,6 +66,9 @@ export function Typewriter({
   align?: "left" | "center";
   charMs?: number;
   gradient?: TextGradient;
+  // The character the gradient starts at; those before it keep the style's
+  // colour ("How old are" white, "you?" in the gradient).
+  gradientFrom?: number;
   hapticEvery?: number;
   instant?: boolean;
   onDone?: () => void;
@@ -102,7 +106,13 @@ export function Typewriter({
   }, [characters, charMs, hapticEvery, instant, play]);
 
   const colorAt = (index: number) =>
-    gradient ? gradientColor(gradient, index, characters.length) : undefined;
+    gradient && index >= gradientFrom
+      ? gradientColor(
+          gradient,
+          index - gradientFrom,
+          characters.length - gradientFrom,
+        )
+      : undefined;
 
   // Characters as nested Texts, each in its gradient colour.
   const renderCharacters = (first: number, last: number) => {
