@@ -15,12 +15,12 @@ import { flowFor, wrapUpMessages } from "../welcome/flows";
 import { haptics } from "../welcome/haptics";
 import { MessagesPage } from "../welcome/MessagesPage";
 import { MovePage } from "../welcome/MovePage";
+import { QuestionPage } from "../welcome/QuestionPage";
 import {
   AGE_QUESTION,
   CHANGE_QUESTION,
-  QuestionPage,
   STRUGGLE_QUESTION,
-} from "../welcome/QuestionPage";
+} from "../welcome/questions";
 import { ResultPage } from "../welcome/ResultPage";
 import { SituationPage } from "../welcome/SituationPage";
 import { UpgradePage } from "../welcome/UpgradePage";
@@ -70,7 +70,9 @@ export function WelcomeScreen({ onNext }: OnboardingScreenProps) {
   const [page, setPage] = useState<number>(startPage);
   // The page that has finished scrolling into view; it plays its animation.
   const [landed, setLanded] = useState<number>(startPage);
-  // The answers that shape the flow. They are not saved or sent anywhere.
+  // The answers. They shape the flow and are sent to PostHog once, as answer
+  // ids, when the last question is answered (onboarding_answers_submitted).
+  const [ageRange, setAgeRange] = useState<string | null>(null);
   const [struggle, setStruggle] = useState<string | null>(
     shortcut?.struggle ?? null,
   );
@@ -168,7 +170,10 @@ export function WelcomeScreen({ onNext }: OnboardingScreenProps) {
             <QuestionPage
               active={landed === PAGE.age}
               instant={instant}
-              onContinue={() => scrollTo(PAGE.struggle)}
+              onContinue={(choice) => {
+                setAgeRange(choice);
+                scrollTo(PAGE.struggle);
+              }}
               question={AGE_QUESTION}
             />,
           )}
@@ -191,6 +196,12 @@ export function WelcomeScreen({ onNext }: OnboardingScreenProps) {
               instant={instant}
               onContinue={(choice) => {
                 setChange(choice);
+                posthog.capture("onboarding_answers_submitted", {
+                  age_range: ageRange,
+                  hoped_change: choice,
+                  onboarding_flow: flow.kind,
+                  struggle,
+                });
                 scrollTo(PAGE.recall);
               }}
               question={CHANGE_QUESTION}

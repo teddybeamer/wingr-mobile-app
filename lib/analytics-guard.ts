@@ -20,6 +20,7 @@ export const ANALYTICS_EVENTS = [
   "onboarding_started",
   "onboarding_step_viewed",
   "onboarding_step_advanced",
+  "onboarding_answers_submitted",
   "onboarding_upload_skipped",
   "onboarding_completed",
   // Choosing a screenshot (onboarding, Get Replies and Openers)
@@ -74,6 +75,11 @@ const ALLOWED_EVENTS: ReadonlySet<string> = new Set(ANALYTICS_EVENTS);
 // WiNGR's own properties, plus the version fields of the lifecycle events. The
 // lifecycle `url` (the link that opened the app) is deliberately not allowed.
 export const ANALYTICS_PROPERTIES = [
+  // The welcome questions: answer ids, never the label text.
+  "age_range",
+  "hoped_change",
+  "onboarding_flow",
+  "struggle",
   "can_ask_again",
   "duration_ms",
   "error_code",

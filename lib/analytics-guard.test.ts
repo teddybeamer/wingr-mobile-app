@@ -3,6 +3,11 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { ANALYTICS_EVENTS, sanitizeAnalyticsEvent } from "./analytics-guard";
+import {
+  AGE_QUESTION,
+  CHANGE_QUESTION,
+  STRUGGLE_QUESTION,
+} from "../onboarding/welcome/questions";
 
 test("WiNGR's own events keep their codes and numbers", () => {
   assert.deepEqual(
@@ -51,7 +56,11 @@ test("onboarding, picker and consent events keep only their codes", () => {
   assert.deepEqual(
     sanitizeAnalyticsEvent({
       event: "photo_permission_denied",
-      properties: { can_ask_again: false, flow: "onboarding", uri: "file:///a.png" },
+      properties: {
+        can_ask_again: false,
+        flow: "onboarding",
+        uri: "file:///a.png",
+      },
     }),
     {
       event: "photo_permission_denied",
@@ -63,7 +72,10 @@ test("onboarding, picker and consent events keep only their codes", () => {
       event: "ai_consent_declined",
       properties: { flow: "pro", source: "prompt" },
     }),
-    { event: "ai_consent_declined", properties: { flow: "pro", source: "prompt" } },
+    {
+      event: "ai_consent_declined",
+      properties: { flow: "pro", source: "prompt" },
+    },
   );
   assert.deepEqual(
     sanitizeAnalyticsEvent({
@@ -71,6 +83,33 @@ test("onboarding, picker and consent events keep only their codes", () => {
       properties: { method: "restore", source: "Restored my purchase" },
     }),
     { event: "onboarding_completed", properties: { method: "restore" } },
+  );
+});
+
+test("the welcome answers are sent as ids, never as label text", () => {
+  // Every answer id of the welcome questions passes the guard as it is.
+  for (const question of [AGE_QUESTION, STRUGGLE_QUESTION, CHANGE_QUESTION]) {
+    for (const choice of question.choices) {
+      assert.deepEqual(
+        sanitizeAnalyticsEvent({
+          event: "onboarding_answers_submitted",
+          properties: { struggle: choice.id },
+        })?.properties,
+        { struggle: choice.id },
+      );
+    }
+  }
+  assert.deepEqual(
+    sanitizeAnalyticsEvent({
+      event: "onboarding_answers_submitted",
+      properties: {
+        age_range: "25-34",
+        hoped_change: "Turning chats into dates",
+        onboarding_flow: "story",
+        struggle: "starting",
+      },
+    })?.properties,
+    { age_range: "25-34", onboarding_flow: "story", struggle: "starting" },
   );
 });
 
@@ -119,7 +158,8 @@ test("every event the app captures is in the allowlist", () => {
     for (const name of readdirSync(dir)) {
       const path = join(dir, name);
       if (statSync(path).isDirectory()) walk(path);
-      else if (/\.tsx?$/.test(name) && !name.includes(".test.")) files.push(path);
+      else if (/\.tsx?$/.test(name) && !name.includes(".test."))
+        files.push(path);
     }
   };
   for (const dir of ["components", "hooks", "lib", "onboarding", "screens"]) {
@@ -133,7 +173,9 @@ test("every event the app captures is in the allowlist", () => {
         captured.add(literal[1]);
       }
     }
-    for (const literal of source.matchAll(/copyEvent\s*=\s*["']([^"']+)["']/g)) {
+    for (const literal of source.matchAll(
+      /copyEvent\s*=\s*["']([^"']+)["']/g,
+    )) {
       captured.add(literal[1]);
     }
   }
