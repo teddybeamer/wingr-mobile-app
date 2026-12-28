@@ -4,7 +4,6 @@ import {
   parseConversationRequest,
   parseConversationResult,
 } from "../supabase/functions/_shared_v2/conversation";
-import type { OnboardingDeviceCheck } from "./devicecheck";
 import type {
   AnalyzeScreenshotResult,
   ReplyTone,
@@ -46,8 +45,6 @@ export async function analyzeScreenshot({
   screenshotUri,
   selectedTone,
   extraContext,
-  isOnboardingGeneration,
-  onboardingDeviceCheck,
   previousWingrSuggestions,
   requestId,
   signal,
@@ -55,8 +52,6 @@ export async function analyzeScreenshot({
   screenshotUri: string;
   selectedTone: ReplyTone;
   extraContext?: string;
-  isOnboardingGeneration?: boolean;
-  onboardingDeviceCheck?: OnboardingDeviceCheck;
   previousWingrSuggestions?: string[];
   requestId: number;
   signal?: AbortSignal;
@@ -68,20 +63,10 @@ export async function analyzeScreenshot({
     screenshot,
     selectedTone,
     extraContext,
-    ...(isOnboardingGeneration ? { isOnboardingGeneration: true } : {}),
-    ...(onboardingDeviceCheck
-      ? {
-          deviceCheckToken: onboardingDeviceCheck.deviceCheckToken,
-          onboardingTrialId: onboardingDeviceCheck.onboardingTrialId,
-        }
-      : {}),
     ...(previousWingrSuggestions?.length ? { previousWingrSuggestions } : {}),
   });
   if (typeof __DEV__ !== "undefined" && __DEV__) {
-    console.info("[Wingr flow] backend request constructed", {
-      isOnboardingGeneration: Boolean(isOnboardingGeneration),
-      requestId,
-    });
+    console.info("[Wingr flow] backend request constructed", { requestId });
   }
   const result = await postJsonToWingrBackend<unknown>(
     AI_CONVERSATION_PATH,
@@ -89,9 +74,5 @@ export async function analyzeScreenshot({
     signal,
   );
   const appResult = toAppResult(result, selectedTone, requestId);
-  if (onboardingDeviceCheck) {
-    const { clearOnboardingDeviceCheckTrial } = await import("./devicecheck");
-    await clearOnboardingDeviceCheckTrial();
-  }
   return appResult;
 }

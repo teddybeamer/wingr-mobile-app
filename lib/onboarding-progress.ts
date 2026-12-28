@@ -1,3 +1,5 @@
+// Set by app versions up to 1.1 after the free onboarding reply; nothing writes
+// it now, but account cleanup still removes it.
 export const ONBOARDING_REPLY_DISPLAYED_KEY =
   "wingr.onboarding.reply-displayed.v1";
 export const ONBOARDING_COMPLETED_KEY = "wingr.onboarding.completed.v1";
@@ -9,13 +11,8 @@ export type OnboardingProgressStorage = {
 };
 
 type AccountMarker = {
-  resumeStep?: PersistedOnboardingReplyResumeStep;
   userId: string;
 };
-
-type PersistedOnboardingReplyResumeStep = "rating" | "testimonials";
-
-export type OnboardingReplyResumeStep = "testimonials";
 
 export async function getDefaultStorage(): Promise<OnboardingProgressStorage> {
   if (typeof localStorage !== "undefined") {
@@ -52,61 +49,11 @@ async function hasAccountMarker(
 async function setAccountMarker(
   key: string,
   userId: string,
-  marker: Omit<AccountMarker, "userId"> = {},
   storage?: OnboardingProgressStorage,
 ) {
   const resolvedStorage = storage ?? (await getDefaultStorage());
-  await resolvedStorage.setItem(key, JSON.stringify({ ...marker, userId }));
-}
-
-export async function getOnboardingReplyResumeStep(
-  userId: string,
-  storage?: OnboardingProgressStorage,
-): Promise<OnboardingReplyResumeStep | null> {
-  const resolvedStorage = storage ?? (await getDefaultStorage());
-  const stored = await resolvedStorage.getItem(ONBOARDING_REPLY_DISPLAYED_KEY);
-  if (!stored) return null;
-  try {
-    const marker = JSON.parse(stored) as Partial<AccountMarker>;
-    if (marker.userId !== userId) return null;
-    if (marker.resumeStep === "rating") {
-      await setAccountMarker(
-        ONBOARDING_REPLY_DISPLAYED_KEY,
-        userId,
-        { resumeStep: "testimonials" },
-        resolvedStorage,
-      ).catch(() => {
-        // The migrated destination is still safe when persistence is unavailable.
-      });
-    }
-    return "testimonials";
-  } catch {
-    return null;
-  }
-}
-
-export function markOnboardingReplyDisplayed(
-  userId: string,
-  storage?: OnboardingProgressStorage,
-) {
-  return setAccountMarker(
-    ONBOARDING_REPLY_DISPLAYED_KEY,
-    userId,
-    { resumeStep: "testimonials" },
-    storage,
-  );
-}
-
-export function markOnboardingClaimRecovered(
-  userId: string,
-  storage?: OnboardingProgressStorage,
-) {
-  return setAccountMarker(
-    ONBOARDING_REPLY_DISPLAYED_KEY,
-    userId,
-    { resumeStep: "testimonials" },
-    storage,
-  );
+  const marker: AccountMarker = { userId };
+  await resolvedStorage.setItem(key, JSON.stringify(marker));
 }
 
 export function hasCompletedOnboarding(
@@ -120,7 +67,7 @@ export function markOnboardingCompleted(
   userId: string,
   storage?: OnboardingProgressStorage,
 ) {
-  return setAccountMarker(ONBOARDING_COMPLETED_KEY, userId, {}, storage);
+  return setAccountMarker(ONBOARDING_COMPLETED_KEY, userId, storage);
 }
 
 export async function clearOnboardingReplyProgress(

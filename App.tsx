@@ -629,7 +629,6 @@ function WingrApp({
               onComplete={handleEnterLanding}
               onMore={() => setIsPaywallMoreVisible(true)}
               moreVisible={isPaywallMoreVisible}
-              userId={authenticatedUserId}
             />
           ) : null}
           <HomeMoreSheet

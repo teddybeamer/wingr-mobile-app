@@ -109,7 +109,7 @@ export function TestimonialsScreen(props: OnboardingScreenProps) {
   const ctaStyle = useRise(ctaShown, instant);
   const handleContinue = () => {
     haptics.medium();
-    void (props.onPrimaryAction ?? props.onNext)();
+    props.onNext();
   };
 
   return (
