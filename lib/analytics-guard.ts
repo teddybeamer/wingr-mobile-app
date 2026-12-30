@@ -59,7 +59,9 @@ export const ANALYTICS_EVENTS = [
   "opener_copied",
   // Paywall
   "paywall_plan_selected",
+  "paywall_prices_unavailable",
   "paywall_purchase_started",
+  "paywall_purchase_completed",
   "paywall_purchase_cancelled",
   "paywall_cancel_reason_shown",
   "paywall_cancel_reason_selected",

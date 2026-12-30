@@ -24,6 +24,7 @@ import { posthog } from "../../lib/posthog";
 import {
   getRevenueCatPackage,
   isRevenueCatPurchaseCancelled,
+  missingPricesReason,
   monthlySavingsPercent,
   purchasePlanAndComplete,
   type RevenueCatPlan,
@@ -149,14 +150,17 @@ export function PaywallScreen(props: OnboardingScreenProps) {
 
     void getRevenueCatOfferings()
       .then((offerings) => {
-        if (mounted) {
-          setOffering(offerings.current);
-        }
+        if (!mounted) return;
+        setOffering(offerings.current);
+        const reason = missingPricesReason(offerings.current);
+        if (reason) posthog.capture("paywall_prices_unavailable", { reason });
       })
       .catch(() => {
-        if (mounted) {
-          setOffering(null);
-        }
+        if (!mounted) return;
+        setOffering(null);
+        posthog.capture("paywall_prices_unavailable", {
+          reason: "request_failed",
+        });
       })
       .finally(() => {
         if (mounted) {
@@ -193,7 +197,11 @@ export function PaywallScreen(props: OnboardingScreenProps) {
     try {
       const unlocked = await purchasePlanAndComplete({
         offering,
-        onComplete: props.onComplete,
+        // Only runs once the subscription is active.
+        onComplete: () => {
+          posthog.capture("paywall_purchase_completed", { plan: selectedPlan });
+          return props.onComplete();
+        },
         plan: selectedPlan,
         purchasePackage: purchaseRevenueCatPackage,
       });

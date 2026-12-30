@@ -199,3 +199,42 @@ test("every event the app captures is in the allowlist", () => {
     [],
   );
 });
+
+test("a finished purchase says which plan, and missing prices say why", () => {
+  for (const [event, properties] of [
+    ["paywall_purchase_completed", { plan: "weekly" }],
+    ["paywall_purchase_completed", { plan: "monthly" }],
+    ["paywall_prices_unavailable", { reason: "request_failed" }],
+    ["paywall_prices_unavailable", { reason: "no_plans" }],
+  ] as const) {
+    assert.deepEqual(sanitizeAnalyticsEvent({ event, properties }), {
+      event,
+      properties,
+    });
+  }
+});
+
+test("every onboarding page reports itself, so the funnel has no blind spots", () => {
+  const source = readFileSync(
+    join(__dirname, "../onboarding/screens/WelcomeScreen.tsx"),
+    "utf8",
+  );
+  const pages = source.match(/const PAGE = \{([^}]*)\}/)![1];
+  const ids = [
+    ...source.match(/const PAGE_IDS = \[([^\]]*)\]/)![1].matchAll(/"([^"]+)"/g),
+  ].map((match) => match[1]);
+  // Same pages in the same order: "wrapUp: 8" is reported as "wrap-up".
+  assert.deepEqual(
+    ids,
+    [...pages.matchAll(/(\w+): \d+/g)].map((match) =>
+      match[1].replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`),
+    ),
+  );
+  for (const page_id of ids) {
+    const event = {
+      event: "onboarding_page_viewed",
+      properties: { page_id },
+    };
+    assert.deepEqual(sanitizeAnalyticsEvent(event), event);
+  }
+});
