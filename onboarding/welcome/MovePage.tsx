@@ -1,6 +1,7 @@
 import { ArrowRight } from "@solar-icons/react-native/Linear";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -8,6 +9,7 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { ActionButton } from "../../components/ActionButton";
+import { useBreakpoints } from "../../hooks/useResponsive";
 import {
   colors,
   fontFamilies,
@@ -64,6 +66,9 @@ export function MovePage({
   const [contentHeight, setContentHeight] = useState(0);
   const [slotWidth, setSlotWidth] = useState(0);
   const [storyWidth, setStoryWidth] = useState<number | null>(null);
+  // Short screens (iPhone SE / 8): less space between things, never smaller
+  // type or buttons, so the three replies clear the button.
+  const { compactHeight } = useBreakpoints();
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   useEffect(
@@ -135,67 +140,94 @@ export function MovePage({
   }, [contentHeight, slotWidth, story, storyWidth, viewportHeight]);
 
   return (
-    <View style={styles.page}>
-      <ScrollView
-        bounces={false}
-        contentContainerStyle={styles.scrollContent}
-        onContentSizeChange={(width, height) => {
-          setSlotWidth(width);
-          setContentHeight(height);
-        }}
-        onLayout={({ nativeEvent }) =>
-          setViewportHeight(nativeEvent.layout.height)
-        }
-        showsVerticalScrollIndicator={false}
-      >
-        <WelcomeTitle
-          instant={instant}
-          lines={[{ text: "What’s your" }, { gradient: true, text: "move?" }]}
-          onDone={showRest}
-          play={active}
-        />
-        <Animated.View
-          style={[
-            story ? styles.storyCard : styles.phoneCard,
-            story && storyWidth !== null && { width: storyWidth },
-            cardStyle,
-          ]}
+    <View style={[styles.page, compactHeight && styles.pageCompact]}>
+      <View style={styles.scrollArea}>
+        <ScrollView
+          bounces={false}
+          contentContainerStyle={styles.scrollContent}
+          onContentSizeChange={(width, height) => {
+            setSlotWidth(width);
+            setContentHeight(height);
+          }}
+          onLayout={({ nativeEvent }) =>
+            setViewportHeight(nativeEvent.layout.height)
+          }
+          showsVerticalScrollIndicator={false}
         >
-          {story ? (
-            <StoryCard
-              caption={flow.opener}
-              compact={storyWidth !== null && storyWidth < COMPACT_BELOW}
-            />
-          ) : (
-            <PhoneCard gap={16}>
-              <TheirMessage text={flow.opener} />
-            </PhoneCard>
-          )}
-        </Animated.View>
-        <View style={styles.spacer} />
-        <View
-          accessibilityRole="radiogroup"
-          style={[styles.options, story && styles.optionsTight]}
-        >
-          <Animated.View style={promptStyle}>
-            <Text maxFontSizeMultiplier={1.2} style={styles.prompt}>
-              pick your move:
-            </Text>
+          <WelcomeTitle
+            instant={instant}
+            lines={[{ text: "What’s your" }, { gradient: true, text: "move?" }]}
+            onDone={showRest}
+            play={active}
+          />
+          <Animated.View
+            style={[
+              story ? styles.storyCard : styles.phoneCard,
+              !story && compactHeight && styles.phoneCardCompact,
+              story && storyWidth !== null && { width: storyWidth },
+              cardStyle,
+            ]}
+          >
+            {story ? (
+              <StoryCard
+                caption={flow.opener}
+                compact={storyWidth !== null && storyWidth < COMPACT_BELOW}
+              />
+            ) : (
+              <PhoneCard gap={compactHeight ? 10 : 16}>
+                <TheirMessage text={flow.opener} />
+              </PhoneCard>
+            )}
           </Animated.View>
-          {flow.moves.map((move, index) => (
-            <Option
-              instant={instant}
-              key={move.text}
-              onPress={() => choose(index)}
-              selected={selected === index}
-              shown={index < optionsShown}
-              text={move.text}
-            />
-          ))}
-        </View>
-        {/* The same space above and below the replies. */}
-        <View style={styles.spacer} />
-      </ScrollView>
+          <View style={styles.spacer} />
+          <View
+            accessibilityRole="radiogroup"
+            style={[
+              styles.options,
+              (story || compactHeight) && styles.optionsTight,
+            ]}
+          >
+            <Animated.View style={promptStyle}>
+              <Text maxFontSizeMultiplier={1.2} style={styles.prompt}>
+                pick your move:
+              </Text>
+            </Animated.View>
+            {flow.moves.map((move, index) => (
+              <Option
+                instant={instant}
+                key={move.text}
+                onPress={() => choose(index)}
+                selected={selected === index}
+                shown={index < optionsShown}
+                text={move.text}
+              />
+            ))}
+          </View>
+          {/* The same space above and below the replies. */}
+          <View style={styles.spacer} />
+        </ScrollView>
+        {/* Only when the replies do not fit: they fade out above the button, so
+          the page reads as one that scrolls, not as cut off. */}
+        {contentHeight > viewportHeight + 0.5 ? (
+          <Svg pointerEvents="none" style={styles.fade}>
+            <Defs>
+              <LinearGradient id="move-fade" x1="0" x2="0" y1="0" y2="1">
+                <Stop
+                  offset="0"
+                  stopColor={colors.background}
+                  stopOpacity={0}
+                />
+                <Stop
+                  offset="1"
+                  stopColor={colors.background}
+                  stopOpacity={1}
+                />
+              </LinearGradient>
+            </Defs>
+            <Rect fill="url(#move-fade)" height="100%" width="100%" />
+          </Svg>
+        ) : null}
+      </View>
 
       <Animated.View
         pointerEvents={optionsShown === flow.moves.length ? "auto" : "none"}
@@ -291,12 +323,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.xl,
     paddingTop: spacing.xl,
   },
+  fade: { bottom: 0, height: 28, left: 0, position: "absolute", right: 0 },
+  pageCompact: { paddingTop: spacing.sm },
   phoneCard: { marginTop: spacing.xxl },
+  phoneCardCompact: { marginTop: spacing.sm },
   prompt: {
     color: colors.neutral400,
     fontFamily: fontFamilies.displayMedium,
     fontSize: 18,
   },
+  scrollArea: { flex: 1 },
   scrollContent: { flexGrow: 1 },
   spacer: { flexGrow: 1, minHeight: 24 },
   storyCard: {
