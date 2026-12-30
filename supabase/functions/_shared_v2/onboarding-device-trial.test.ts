@@ -14,6 +14,7 @@ import {
 import {
   asProviderResult,
   input,
+  orderedProviderResult,
   providerResult,
   result,
 } from "./test-fixtures.ts";
@@ -187,12 +188,12 @@ function deviceRequest(deviceCheckToken = DEVICE_TOKEN) {
 
 const provider =
   (value: unknown): typeof fetch =>
-  async () =>
+  async (_url, init) =>
     Response.json({
       choices: [
         {
           finish_reason: "stop",
-          message: { content: JSON.stringify(asProviderResult(value)) },
+          message: { content: JSON.stringify(asProviderResult(value, init)) },
         },
       ],
     });
@@ -307,7 +308,7 @@ test("a used DeviceCheck bit produces the Pro continuation without an AI call", 
         choices: [
           {
             finish_reason: "stop",
-            message: { content: JSON.stringify(providerResult) },
+            message: { content: JSON.stringify(orderedProviderResult) },
           },
         ],
       });

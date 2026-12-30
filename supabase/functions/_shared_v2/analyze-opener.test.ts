@@ -45,14 +45,18 @@ const providerAnswer = (value: unknown) =>
       { finish_reason: "stop", message: { content: JSON.stringify(value) } },
     ],
   });
+// As the model answers: language comes before the angle and is removed again
+// before the app's JSON.
 const usable = (value: { angle: unknown; openers: unknown }) => ({
   usable: true,
   failureReason: null,
+  language: "English",
   ...value,
 });
 const declined = (failureReason: string) => ({
   usable: false,
   failureReason,
+  language: null,
   angle: null,
   openers: [],
 });

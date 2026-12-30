@@ -43,12 +43,12 @@ const post = (body: unknown = input, headers: Record<string, string> = {}) =>
   });
 const provider =
   (value: unknown): typeof fetch =>
-  async () =>
+  async (_url, init) =>
     Response.json({
       choices: [
         {
           finish_reason: "stop",
-          message: { content: JSON.stringify(asProviderResult(value)) },
+          message: { content: JSON.stringify(asProviderResult(value, init)) },
         },
       ],
     });

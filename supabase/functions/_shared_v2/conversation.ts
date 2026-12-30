@@ -206,3 +206,80 @@ export const conversationSchema = {
     replies: { type: "array", maxItems: 1, items: { type: "string" } },
   },
 };
+
+// A reply sometimes starts with a stray ":", ">", "." or similar left over from
+// the model's formatting (": Så du vil gerne vide…"). Those come off; a smiley
+// at the start (":(", ";)", ":-D") stays. A reply that is nothing but stray
+// characters becomes empty and is then rejected as invalid output.
+const STRAY_LEADING = /^[\s:;.,>|•·…–—-]/u;
+const LEADING_SMILEY = /^[:;][-']?[()[\]DPpOo3|/\\*$@](?=$|[\s\p{P}\p{S}])/u;
+export function stripStrayLeadingCharacters(reply: string) {
+  let rest = reply;
+  while (STRAY_LEADING.test(rest) && !LEADING_SMILEY.test(rest))
+    rest = rest.slice(1);
+  return rest;
+}
+
+// The replies with stray leading characters removed, before the strict parser
+// checks them. Anything that is not a list of strings is left for the parser
+// to reject.
+export function withCleanReplies(value: unknown): unknown {
+  if (!isObject(value) || !Array.isArray(value.replies)) return value;
+  return {
+    ...value,
+    replies: value.replies.map((reply) =>
+      typeof reply === "string" ? stripStrayLeadingCharacters(reply) : reply,
+    ),
+  };
+}
+
+// WiNGR 1.1's provider schema (REPLIES_SYSTEM_PROMPT): conversationSchema with
+// lastMessageFrom and language before the vibeCheck, so the model decides who
+// wrote last and which language to use before it writes. Field order matters:
+// replyable, failureReason, lastMessageFrom, language, vibeCheck, replies.
+const { properties } = conversationSchema;
+export const orderedConversationSchema = {
+  ...conversationSchema,
+  required: [
+    "replyable",
+    "failureReason",
+    "lastMessageFrom",
+    "language",
+    "vibeCheck",
+    "replies",
+  ],
+  properties: {
+    replyable: properties.replyable,
+    failureReason: properties.failureReason,
+    lastMessageFrom: {
+      type: ["string", "null"],
+      enum: ["user", "match", null],
+      description:
+        "Who sent the last visible message: user (ME) or match (THEM). null when replyable is false.",
+    },
+    language: {
+      type: ["string", "null"],
+      description:
+        "The language of the latest meaningful exchange; the vibeCheck and the reply are written in it. null when replyable is false.",
+    },
+    vibeCheck: properties.vibeCheck,
+    replies: properties.replies,
+  },
+};
+
+// Checks the two extra fields, removes them and leaves the rest to the strict
+// parser above, so the result (and what the app receives) is exactly the same
+// as with conversationSchema.
+export function parseOrderedConversationResult(
+  value: unknown,
+): ProviderConversationResult {
+  if (!isObject(value) || !("lastMessageFrom" in value) || !("language" in value))
+    throw new ConversationError("invalid_output");
+  const { lastMessageFrom, language, ...rest } = value;
+  if (
+    !(lastMessageFrom === null || lastMessageFrom === "user" || lastMessageFrom === "match") ||
+    !(language === null || typeof language === "string")
+  )
+    throw new ConversationError("invalid_output");
+  return parseProviderConversationResult(rest);
+}

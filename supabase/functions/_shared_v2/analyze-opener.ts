@@ -23,9 +23,9 @@ import { ConversationError } from "./conversation.ts";
 import {
   isUnusableProfileReason,
   OPENER_OUTPUT_CONTRACT,
-  openerSchemaFor,
+  openerSchemaWithLanguageFor,
   parseOpenerRequest,
-  parseProviderOpenerResult,
+  parseProviderOpenerResultWithLanguage,
   toPublicOpenerResult,
   UnusableProfileError,
   type OpenerRequest,
@@ -64,8 +64,8 @@ export function openerCall(
   return {
     contract: OPENER_OUTPUT_CONTRACT,
     image: request.screenshot,
-    parse: (value) => parseProviderOpenerResult(value, request),
-    schema: openerSchemaFor(request.kind),
+    parse: (value) => parseProviderOpenerResultWithLanguage(value, request),
+    schema: openerSchemaWithLanguageFor(request.kind),
     schemaName: "wingr_profile_openers",
     systemPrompt: OPENER_SYSTEM_PROMPT,
     userText: buildOpenerPrompt(request),

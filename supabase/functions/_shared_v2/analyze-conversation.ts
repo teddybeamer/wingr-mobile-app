@@ -392,7 +392,9 @@ async function handleRequest(
         ...providerOptions,
         signal: request.signal,
         onProviderLatency: (measurement) => {
-          timings.providerMs = measurement.durationMs;
+          // Both requests when an invalid answer was retried.
+          timings.providerMs =
+            (timings.providerMs ?? 0) + measurement.durationMs;
           recordProviderLatency(
             input.isOnboardingGeneration ? "onboarding" : "subscription",
             measurement,

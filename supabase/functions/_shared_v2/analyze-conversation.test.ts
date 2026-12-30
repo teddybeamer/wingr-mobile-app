@@ -16,6 +16,7 @@ import type { RevenueCatSubscriptionPlan } from "../_shared/revenuecat-entitleme
 import {
   asProviderResult,
   input,
+  orderedProviderResult,
   providerResult,
   result,
 } from "./test-fixtures.ts";
@@ -147,12 +148,12 @@ const handleConversationRequest = (
   });
 const provider =
   (value: unknown): typeof fetch =>
-  async () =>
+  async (_url, init) =>
     Response.json({
       choices: [
         {
           finish_reason: "stop",
-          message: { content: JSON.stringify(asProviderResult(value)) },
+          message: { content: JSON.stringify(asProviderResult(value, init)) },
         },
       ],
     });
@@ -731,17 +732,18 @@ test("every provider dispatch reserves once and settles once with the matching o
     vibeCheck: null,
     replies: [],
   });
-  const scenarios: [unknown, number, SettlementOutcome][] = [
-    [result, 200, "success"],
-    [unusable("unreadable_image"), 422, "invalid_screenshot"],
-    [unusable("no_conversation"), 422, "invalid_screenshot"],
-    [unusable("ownership_unclear"), 422, "failure"],
-    [unusable("no_replyable_message"), 422, "failure"],
-    [unusable("unknown"), 422, "failure"],
-    [{ replyable: false, vibeCheck: null, replies: [] }, 422, "failure"],
-    [{ ...result, replies: [] }, 502, "failure"],
+  // An invalid answer is asked for once more under the same lease.
+  const scenarios: [unknown, number, SettlementOutcome, number][] = [
+    [result, 200, "success", 1],
+    [unusable("unreadable_image"), 422, "invalid_screenshot", 1],
+    [unusable("no_conversation"), 422, "invalid_screenshot", 1],
+    [unusable("ownership_unclear"), 422, "failure", 1],
+    [unusable("no_replyable_message"), 422, "failure", 1],
+    [unusable("unknown"), 422, "failure", 1],
+    [{ replyable: false, vibeCheck: null, replies: [] }, 422, "failure", 1],
+    [{ ...result, replies: [] }, 502, "failure", 2],
   ];
-  for (const [value, status, expected] of scenarios) {
+  for (const [value, status, expected, expectedProviderCalls] of scenarios) {
     const calls: unknown[][] = [];
     let reserves = 0;
     let providerCalls = 0;
@@ -763,7 +765,7 @@ test("every provider dispatch reserves once and settles once with the matching o
     });
     assert.equal(response.status, status);
     assert.equal(reserves, 1);
-    assert.equal(providerCalls, 1);
+    assert.equal(providerCalls, expectedProviderCalls);
     assert.deepEqual(calls, [["Bearer signed-user", TEST_LEASE_ID, expected]]);
   }
 });
@@ -904,7 +906,7 @@ test("10 and 50 parallel requests for one user dispatch exactly once", async () 
         choices: [
           {
             finish_reason: "stop",
-            message: { content: JSON.stringify(providerResult) },
+            message: { content: JSON.stringify(orderedProviderResult) },
           },
         ],
       }),
@@ -944,10 +946,10 @@ test("parallel requests allow one active generation independently per user", asy
           getVerifiedUserId: async (accessToken) =>
             userIds[accessToken] ?? null,
           usageLimiter: guard.limiter,
-          fetchImpl: async () => {
+          fetchImpl: async (url, init) => {
             providerCalls++;
             await providerGate.promise;
-            return provider(result)(new Request("http://localhost"));
+            return provider(result)(url, init);
           },
         }),
       ),
@@ -990,7 +992,7 @@ test("499 attempts plus concurrent requests permits only attempt 500", async () 
       choices: [
         {
           finish_reason: "stop",
-          message: { content: JSON.stringify(providerResult) },
+          message: { content: JSON.stringify(orderedProviderResult) },
         },
       ],
     }),

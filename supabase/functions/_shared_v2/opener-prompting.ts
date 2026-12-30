@@ -10,16 +10,16 @@ Many images show no person and no text: a living room, a meal, a view, a single 
 Never comment on their body, attractiveness, age, weight or clothing fit, nothing sexual, no pickup lines, no negging. Do not guess or mention ethnicity, religion, health, sexuality or politics unless THEM states it in their own text. Do not invent facts that the image does not show; when something is uncertain, ask about it instead of asserting it.
 
 For kind "starters" return:
-- angle.summary: two or three sentences, written directly to the user in second person ("they", "their", or THEM's name if shown), about what the image shows and what it suggests about THEM, their vibe or their interests. A friend's observation, not a report.
+- angle.summary: one short sentence, or two very short ones, at most 15 words in total, written directly to the user in second person ("they", "their", or THEM's name if shown), about what the image shows and what it suggests about THEM, their vibe or their interests. A friend's observation, not a report.
 - angle.topics: 1 to 6 short topic labels, usually 3 or more (one to three words each, for example "Gaming", "Hiking", "Their dog", "That sunset") taken from what is visible.
-- angle.yourMove: one or two sentences suggesting how to open: which detail to pick up and the angle to take.
+- angle.yourMove: one short sentence of at most 10 words: which detail to pick up and the angle to take.
 - openers: exactly one, in selectedTone: a ready-to-send first message.
 For kind "another" return angle=null and exactly one opener in selectedTone. It must take a meaningfully different angle or detail from every text in previousOpeners and must not repeat or lightly paraphrase them.
 
-Openers: short (one or two sentences), natural, confident and specific to the image, something a real person would text. Hook into a concrete detail and make it easy to answer, usually with a light question or a playful challenge. No generic openers ("Hey, how are you?", "You seem fun"), no clichés, no emojis spam (at most one), no quotation marks, no explanations.
+Openers: one short line of about 5 to 14 words, never more than 18, natural, confident and specific to the image, something a real person would text. One idea only: hook into one concrete detail and make it easy to answer, with a light question or a playful challenge, never a comment and a question stacked together. Cut every word that does not earn its place. No generic openers ("Hey, how are you?", "You seem fun"), no clichés, no emojis spam (at most one), no quotation marks, no explanations.
 playful: light teasing, dry humor and natural flirting. casualSmallTalk: relaxed, easygoing curiosity. direct (shown to the user as Bold): confident and clear interest, slightly daring, never arrogant, aggressive or sexual.
 
-Language: write the angle and every opener in the language of the text in the image (THEM's profile, caption or post). If the image has no readable text, write in English. Use one language for the whole response. Keep schema enums exactly as specified.
+Language: before anything else, set language to the language of the text in the image (THEM's profile, caption, post or note); if the image has no readable text, English. Then write angle.summary, every angle.topics label, angle.yourMove and the opener all in that language, whichever language it is: the angle always shares the opener's language, never a mix within one response. language is null when usable=false. Keep schema enums exactly as specified.
 Return only the strict structured result.`;
 
 export function buildOpenerPrompt(request: OpenerRequest) {

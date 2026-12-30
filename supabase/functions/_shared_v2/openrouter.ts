@@ -2,11 +2,18 @@ import {
   AI_OUTPUT_CONTRACT,
   ConversationError,
   conversationSchema,
+  orderedConversationSchema,
+  parseOrderedConversationResult,
   parseProviderConversationResult,
+  withCleanReplies,
   type ConversationRequest,
   type ProviderConversationResult,
 } from "./conversation.ts";
-import { buildConversationPrompt, SYSTEM_PROMPT } from "./prompting.ts";
+import {
+  buildConversationPrompt,
+  REPLIES_SYSTEM_PROMPT,
+  SYSTEM_PROMPT,
+} from "./prompting.ts";
 import { LEGACY_AI_CONSENT_VERSION } from "../_shared/ai-consent.ts";
 
 // The AI configuration for every feature: DeepSeek V4.1 Flash served by Mistral
@@ -75,6 +82,8 @@ export type StructuredCall<T> = {
   schema: object;
   schemaName: string;
   systemPrompt: string;
+  // Sent only when set; otherwise the provider's default applies.
+  temperature?: number;
   userText: string;
 };
 
@@ -104,6 +113,9 @@ export function buildStructuredRequest<T>(
       },
     ],
     max_tokens: 5000,
+    ...(call.temperature === undefined
+      ? {}
+      : { temperature: call.temperature }),
     response_format: {
       type: "json_schema",
       json_schema: {
@@ -115,16 +127,24 @@ export function buildStructuredRequest<T>(
   };
 }
 
+// WiNGR 1.1 and later get REPLIES_SYSTEM_PROMPT with its ordered schema; WiNGR
+// 1.0 (Gemini) keeps exactly the prompt and schema it had. Both return the same
+// result, and every reply loses stray leading characters before it is checked.
 function conversationCall(
   request: ConversationRequest,
+  configuration: AiConfiguration = AI_CONFIGURATION,
 ): StructuredCall<ProviderConversationResult> {
+  const legacy = configuration === LEGACY_AI_CONFIGURATION;
+  const parse = legacy
+    ? parseProviderConversationResult
+    : parseOrderedConversationResult;
   return {
     contract: AI_OUTPUT_CONTRACT,
     image: request.screenshot,
-    parse: parseProviderConversationResult,
-    schema: conversationSchema,
+    parse: (value) => parse(withCleanReplies(value)),
+    schema: legacy ? conversationSchema : orderedConversationSchema,
     schemaName: "wingr_conversation",
-    systemPrompt: SYSTEM_PROMPT,
+    systemPrompt: legacy ? SYSTEM_PROMPT : REPLIES_SYSTEM_PROMPT,
     userText: buildConversationPrompt(request),
   };
 }
@@ -133,7 +153,10 @@ export function buildOpenRouterRequest(
   request: ConversationRequest,
   configuration: AiConfiguration = AI_CONFIGURATION,
 ) {
-  return buildStructuredRequest(conversationCall(request), configuration);
+  return buildStructuredRequest(
+    conversationCall(request, configuration),
+    configuration,
+  );
 }
 
 // Classify only fixed configuration-error signatures. Never return or log the
@@ -186,12 +209,42 @@ export type StructuredCallOptions = {
   signal?: AbortSignal;
 };
 
-export function analyzeConversationScreenshot(
+// A retry gets what is left of the one time budget, so the whole call never
+// takes longer than timeoutMs; with less than this left it is not tried.
+export const MIN_RETRY_MS = 5_000;
+
+// Get Replies asks once more, at most, when the model's answer is invalid
+// (malformed, cut off or breaking the contract), within the same time budget.
+// The retry does not dispatch again: the usage lease reserved before the first
+// request covers both, so a request is still charged at most once.
+export async function analyzeConversationScreenshot(
   request: ConversationRequest,
   apiKey: string,
   options: StructuredCallOptions = {},
 ) {
-  return requestStructuredResult(conversationCall(request), apiKey, options);
+  const call = conversationCall(request, options.configuration);
+  const timeoutMs = options.timeoutMs ?? AI_TIMEOUT_MS;
+  const deadline = Date.now() + timeoutMs;
+  try {
+    return await requestStructuredResult(call, apiKey, {
+      ...options,
+      timeoutMs,
+    });
+  } catch (error) {
+    const remainingMs = deadline - Date.now();
+    if (
+      !(error instanceof ConversationError) ||
+      error.kind !== "invalid_output" ||
+      options.signal?.aborted ||
+      remainingMs < MIN_RETRY_MS
+    )
+      throw error;
+    return requestStructuredResult(call, apiKey, {
+      ...options,
+      onProviderDispatch: undefined,
+      timeoutMs: remainingMs,
+    });
+  }
 }
 
 export async function requestStructuredResult<T>(

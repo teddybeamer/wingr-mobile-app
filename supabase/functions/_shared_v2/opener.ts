@@ -291,3 +291,49 @@ export const openerSchema = {
     },
   },
 };
+
+// openerSchemaFor with a language field the model fills before it writes
+// anything, so The Angle (summary, topics, yourMove) and the opener share one
+// language. Field order matters: usable, failureReason, language, angle,
+// openers. The field is removed by parseProviderOpenerResultWithLanguage
+// before the strict parser, so the app receives exactly the same JSON.
+export function openerSchemaWithLanguageFor(kind: OpenerRequestKind) {
+  return {
+    anyOf: openerSchemaFor(kind).anyOf.map((branch) => {
+      const { usable, failureReason, ...rest } = branch.properties;
+      const usableBranch = usable.enum[0] === true;
+      return {
+        ...branch,
+        required: ["usable", "failureReason", "language", ...Object.keys(rest)],
+        properties: {
+          usable,
+          failureReason,
+          language: usableBranch
+            ? {
+                type: "string",
+                description:
+                  "The language of the text in the image, or English when it has none. angle.summary, every topic, angle.yourMove and the opener are all written in it.",
+              }
+            : { type: "null" },
+          ...rest,
+        },
+      };
+    }),
+  };
+}
+
+export function parseProviderOpenerResultWithLanguage(
+  value: unknown,
+  request: Pick<OpenerRequest, "kind" | "selectedTone">,
+): ProviderOpenerResult {
+  if (!isObject(value) || !("language" in value))
+    throw new ConversationError("invalid_output");
+  const { language, ...rest } = value;
+  if (
+    value.usable === true
+      ? typeof language !== "string" || !language.trim()
+      : language !== null
+  )
+    throw new ConversationError("invalid_output");
+  return parseProviderOpenerResult(rest, request);
+}
