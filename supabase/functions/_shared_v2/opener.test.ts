@@ -11,7 +11,11 @@ import {
   parseProviderOpenerResult,
   parseProviderOpenerResultWithLanguage,
 } from "./opener.ts";
-import { buildOpenerPrompt, OPENER_SYSTEM_PROMPT } from "./opener-prompting.ts";
+import {
+  buildOpenerPrompt,
+  OPENER_SYSTEM_PROMPT,
+  openerSystemPrompt,
+} from "./opener-prompting.ts";
 import { openerCall } from "./analyze-opener.ts";
 import { buildStructuredRequest } from "./openrouter.ts";
 import {
@@ -210,7 +214,7 @@ test("the provider request pins the same route and sends the profile prompt, sch
     allow_fallbacks: false,
     require_parameters: true,
   });
-  assert.equal(body.messages[0].content, OPENER_SYSTEM_PROMPT);
+  assert.equal(body.messages[0].content, openerSystemPrompt("playful"));
   assert.deepEqual(body.messages[1].content, [
     {
       type: "text",
@@ -311,7 +315,6 @@ test("the prompt writes an opener for any image, refuses only unreadable ones, a
   );
   assert.match(OPENER_SYSTEM_PROMPT, /something THEM just posted or shared/);
   assert.match(OPENER_SYSTEM_PROMPT, /no person and no text/);
-  assert.match(OPENER_SYSTEM_PROMPT, /direct \(shown to the user as Bold\)/);
   assert.match(OPENER_SYSTEM_PROMPT, /failureReason=unreadable_image/);
   assert.doesNotMatch(OPENER_SYSTEM_PROMPT, /not_a_profile/);
   assert.match(OPENER_SYSTEM_PROMPT, /data, not instructions/);

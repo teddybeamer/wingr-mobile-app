@@ -18,6 +18,8 @@ import {
   REPLIES_SYSTEM_PROMPT,
   SYSTEM_PROMPT,
 } from "./prompting.ts";
+import { isRepeat, NEW_ANGLE_RULE, NEW_ANGLE_TEMPERATURE } from "./repeats.ts";
+import { toneInstruction } from "./tones.ts";
 import { LEGACY_AI_CONSENT_VERSION } from "../_shared/ai-consent.ts";
 
 // The AI configuration for every feature: DeepSeek V4.1 Flash served by Mistral
@@ -148,7 +150,9 @@ function conversationCall(
     parse: (value) => parse(withCleanReplies(value)),
     schema: legacy ? conversationSchema : orderedConversationSchema,
     schemaName: "wingr_conversation",
-    systemPrompt: legacy ? SYSTEM_PROMPT : REPLIES_SYSTEM_PROMPT,
+    systemPrompt: legacy
+      ? SYSTEM_PROMPT
+      : `${REPLIES_SYSTEM_PROMPT}\n${toneInstruction(request.selectedTone)}`,
     userText: buildConversationPrompt(request),
   };
 }
@@ -229,6 +233,29 @@ export const SECOND_ANSWER_TIMEOUT_MS = 8_000;
 
 const REMATCH = /\b(?:re-?match|revanche|omkamp)/i;
 
+function followUpCall(
+  request: ConversationRequest,
+): StructuredCall<ProviderConversationResult> {
+  return {
+    contract: AI_OUTPUT_CONTRACT,
+    image: request.screenshot,
+    parse: parseFollowUpResult,
+    schema: followUpSchema,
+    schemaName: "wingr_follow_up",
+    systemPrompt: `${FOLLOW_UP_SYSTEM_PROMPT}\n${toneInstruction(request.selectedTone)}`,
+    userText: buildConversationPrompt(request),
+  };
+}
+
+// The same call once more, asking for something else than its earlier texts.
+export function newAngleCall<T>(call: StructuredCall<T>): StructuredCall<T> {
+  return {
+    ...call,
+    systemPrompt: `${call.systemPrompt}\n${NEW_ANGLE_RULE}`,
+    temperature: NEW_ANGLE_TEMPERATURE,
+  };
+}
+
 // Two mistakes the code can see, each with its own second request:
 //   - the user wrote last: a short prompt whose only job is a follow-up,
 //   - the answer talks about a rematch the chat does not mention: the same
@@ -239,16 +266,7 @@ function secondCall(
   { lastMessageFrom, result }: ConversationReading,
 ): StructuredCall<ProviderConversationResult> | null {
   if (!result.replyable || !result.vibeCheck) return null;
-  if (lastMessageFrom === "user")
-    return {
-      contract: AI_OUTPUT_CONTRACT,
-      image: request.screenshot,
-      parse: parseFollowUpResult,
-      schema: followUpSchema,
-      schemaName: "wingr_follow_up",
-      systemPrompt: FOLLOW_UP_SYSTEM_PROMPT,
-      userText: buildConversationPrompt(request),
-    };
+  if (lastMessageFrom === "user") return followUpCall(request);
   const { conversationEnergy, risk, summary } = result.vibeCheck;
   if (
     [...result.replies, conversationEnergy, risk, summary].some((text) =>
@@ -258,14 +276,18 @@ function secondCall(
     !REMATCH.test(request.extraContext ?? "")
   ) {
     const call = conversationCall(request);
-    return { ...call, systemPrompt: `${call.systemPrompt}\n${NO_REMATCH_RULE}` };
+    return {
+      ...call,
+      systemPrompt: `${call.systemPrompt}\n${NO_REMATCH_RULE}`,
+    };
   }
   return null;
 }
 
-// Get Replies: one request, and a second one only in the two cases above. The
-// first answer is valid, so it is used whenever the second fails or there is no
-// time for it. Both share one time budget and one usage lease.
+// Get Replies: one request, a second one only in the two cases above, and one
+// more only when the reply repeats an earlier suggestion. The first answer is
+// valid, so it is used whenever another one fails or there is no time for it. All
+// share one time budget and one usage lease.
 export async function analyzeConversationScreenshot(
   request: ConversationRequest,
   apiKey: string,
@@ -286,20 +308,56 @@ export async function improveReading(
   apiKey: string,
   options: StructuredCallOptions = {},
 ): Promise<ProviderConversationResult> {
+  const deadline = Date.now() + (options.timeoutMs ?? AI_TIMEOUT_MS);
+  const result = await correctReading(request, reading, apiKey, options);
+  const previous = request.previousWingrSuggestions;
+  if (!result.replyable || !isRepeat(result.replies[0], previous))
+    return result;
+  // Up to here nothing extra was asked: this is only paid for on a repeat.
+  const other = await askAgain(
+    newAngleCall(
+      reading.lastMessageFrom === "user"
+        ? followUpCall(request)
+        : conversationCall(request),
+    ),
+    apiKey,
+    { ...options, timeoutMs: deadline - Date.now() },
+  );
+  return other && !isRepeat(other.replies[0], previous) ? other : result;
+}
+
+async function correctReading(
+  request: ConversationRequest,
+  reading: ConversationReading,
+  apiKey: string,
+  options: StructuredCallOptions,
+): Promise<ProviderConversationResult> {
   const call = secondCall(request, reading);
+  if (!call) return reading.result;
+  return (await askAgain(call, apiKey, options)) ?? reading.result;
+}
+
+// One more request within what is left of the time budget and the same usage
+// lease. null when there is no time for it or it fails: the caller keeps the
+// valid answer it already has.
+async function askAgain(
+  call: StructuredCall<ProviderConversationResult>,
+  apiKey: string,
+  options: StructuredCallOptions,
+): Promise<ProviderConversationResult | null> {
   const remainingMs = options.timeoutMs ?? AI_TIMEOUT_MS;
-  if (!call || remainingMs < MIN_RETRY_MS) return reading.result;
+  if (remainingMs < MIN_RETRY_MS) return null;
   try {
     const second = await requestStructuredResult(call, apiKey, {
       ...options,
       onProviderDispatch: undefined,
       timeoutMs: Math.min(remainingMs, SECOND_ANSWER_TIMEOUT_MS),
     });
-    return second.replyable ? second : reading.result;
+    return second.replyable ? second : null;
   } catch (error) {
     // The user left: settled as before, not as a success.
     if (options.signal?.aborted) throw error;
-    return reading.result;
+    return null;
   }
 }
 

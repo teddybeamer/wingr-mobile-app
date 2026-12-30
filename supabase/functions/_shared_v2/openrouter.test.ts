@@ -27,6 +27,7 @@ import {
   REPLIES_SYSTEM_PROMPT,
   SYSTEM_PROMPT,
 } from "./prompting.ts";
+import { toneInstruction } from "./tones.ts";
 
 function completion(
   content: unknown = JSON.stringify(orderedProviderResult),
@@ -34,6 +35,7 @@ function completion(
 ) {
   return Response.json({ choices: [{ finish_reason, message: { content } }] });
 }
+const tone = toneInstruction(input.selectedTone);
 test("one multimodal request uses DeepSeek on Mistral only, with reasoning off and mandatory privacy", async () => {
   let calls = 0;
   const value = await analyzeConversationScreenshot(
@@ -269,7 +271,10 @@ test("stray characters at the start of a reply come off, smileys stay", async ()
 });
 test("WiNGR 1.1 asks for lastMessageFrom and language first; the app's JSON has neither", async () => {
   const body = buildOpenRouterRequest(input);
-  assert.equal(body.messages[0].content, REPLIES_SYSTEM_PROMPT);
+  assert.equal(
+    body.messages[0].content,
+    `${REPLIES_SYSTEM_PROMPT}\n${tone}`,
+  );
   const schema = body.response_format.json_schema.schema as {
     properties: object;
     required: string[];
@@ -535,8 +540,8 @@ test("when the user wrote last, a second request with its own prompt writes the 
     replies: ["Bring an appetite"],
   });
   assert.deepEqual(calls.prompts, [
-    REPLIES_SYSTEM_PROMPT,
-    FOLLOW_UP_SYSTEM_PROMPT,
+    `${REPLIES_SYSTEM_PROMPT}\n${tone}`,
+    `${FOLLOW_UP_SYSTEM_PROMPT}\n${tone}`,
   ]);
   assert.equal(calls.dispatches(), 1);
 });
@@ -567,7 +572,7 @@ test("an invented rematch is written again once, unless the user mentioned one",
     await analyzeConversationScreenshot(input, "key", calls.options),
     providerResult,
   );
-  assert.equal(calls.prompts[1], `${REPLIES_SYSTEM_PROMPT}\n${NO_REMATCH_RULE}`);
+  assert.equal(calls.prompts[1], `${REPLIES_SYSTEM_PROMPT}\n${tone}\n${NO_REMATCH_RULE}`);
   assert.equal(calls.dispatches(), 1);
 
   const played = answering(() => completion(JSON.stringify(rematch)));
