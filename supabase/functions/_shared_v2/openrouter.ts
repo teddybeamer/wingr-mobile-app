@@ -2,7 +2,9 @@ import {
   AI_OUTPUT_CONTRACT,
   ConversationError,
   conversationSchema,
+  followUpSchema,
   orderedConversationSchema,
+  parseFollowUpResult,
   parseOrderedConversationResult,
   parseProviderConversationResult,
   withCleanReplies,
@@ -11,6 +13,8 @@ import {
 } from "./conversation.ts";
 import {
   buildConversationPrompt,
+  FOLLOW_UP_SYSTEM_PROMPT,
+  NO_REMATCH_RULE,
   REPLIES_SYSTEM_PROMPT,
   SYSTEM_PROMPT,
 } from "./prompting.ts";
@@ -213,16 +217,111 @@ export type StructuredCallOptions = {
 // takes longer than timeoutMs; with less than this left it is not tried.
 export const MIN_RETRY_MS = 5_000;
 
-// Get Replies asks once more, at most, when the model's answer is invalid
-// (malformed, cut off or breaking the contract), within the same time budget.
-// The retry does not dispatch again: the usage lease reserved before the first
-// request covers both, so a request is still charged at most once.
+// What the first request read: the result, and who wrote the last message
+// (null for WiNGR 1.0, whose schema does not say).
+export type ConversationReading = {
+  lastMessageFrom: "user" | "match" | null;
+  result: ProviderConversationResult;
+};
+
+// The second request never keeps the user waiting longer than this.
+export const SECOND_ANSWER_TIMEOUT_MS = 8_000;
+
+const REMATCH = /\b(?:re-?match|revanche|omkamp)/i;
+
+// Two mistakes the code can see, each with its own second request:
+//   - the user wrote last: a short prompt whose only job is a follow-up,
+//   - the answer talks about a rematch the chat does not mention: the same
+//     prompt with NO_REMATCH_RULE.
+// null when the first answer is used as it is, which is nearly always.
+function secondCall(
+  request: ConversationRequest,
+  { lastMessageFrom, result }: ConversationReading,
+): StructuredCall<ProviderConversationResult> | null {
+  if (!result.replyable || !result.vibeCheck) return null;
+  if (lastMessageFrom === "user")
+    return {
+      contract: AI_OUTPUT_CONTRACT,
+      image: request.screenshot,
+      parse: parseFollowUpResult,
+      schema: followUpSchema,
+      schemaName: "wingr_follow_up",
+      systemPrompt: FOLLOW_UP_SYSTEM_PROMPT,
+      userText: buildConversationPrompt(request),
+    };
+  const { conversationEnergy, risk, summary } = result.vibeCheck;
+  if (
+    [...result.replies, conversationEnergy, risk, summary].some((text) =>
+      REMATCH.test(text),
+    ) &&
+    // The user may have said that they did play.
+    !REMATCH.test(request.extraContext ?? "")
+  ) {
+    const call = conversationCall(request);
+    return { ...call, systemPrompt: `${call.systemPrompt}\n${NO_REMATCH_RULE}` };
+  }
+  return null;
+}
+
+// Get Replies: one request, and a second one only in the two cases above. The
+// first answer is valid, so it is used whenever the second fails or there is no
+// time for it. Both share one time budget and one usage lease.
 export async function analyzeConversationScreenshot(
   request: ConversationRequest,
   apiKey: string,
   options: StructuredCallOptions = {},
 ) {
-  const call = conversationCall(request, options.configuration);
+  const deadline = Date.now() + (options.timeoutMs ?? AI_TIMEOUT_MS);
+  const reading = await readConversation(request, apiKey, options);
+  if (options.configuration === LEGACY_AI_CONFIGURATION) return reading.result;
+  return improveReading(request, reading, apiKey, {
+    ...options,
+    timeoutMs: deadline - Date.now(),
+  });
+}
+
+export async function improveReading(
+  request: ConversationRequest,
+  reading: ConversationReading,
+  apiKey: string,
+  options: StructuredCallOptions = {},
+): Promise<ProviderConversationResult> {
+  const call = secondCall(request, reading);
+  const remainingMs = options.timeoutMs ?? AI_TIMEOUT_MS;
+  if (!call || remainingMs < MIN_RETRY_MS) return reading.result;
+  try {
+    const second = await requestStructuredResult(call, apiKey, {
+      ...options,
+      onProviderDispatch: undefined,
+      timeoutMs: Math.min(remainingMs, SECOND_ANSWER_TIMEOUT_MS),
+    });
+    return second.replyable ? second : reading.result;
+  } catch (error) {
+    // The user left: settled as before, not as a success.
+    if (options.signal?.aborted) throw error;
+    return reading.result;
+  }
+}
+
+// The first request asks once more, at most, when the model's answer is invalid
+// (malformed, cut off or breaking the contract), within the same time budget.
+// The retry does not dispatch again: the usage lease reserved before the first
+// request covers both, so a request is still charged at most once.
+export async function readConversation(
+  request: ConversationRequest,
+  apiKey: string,
+  options: StructuredCallOptions = {},
+): Promise<ConversationReading> {
+  const { parse, ...rest } = conversationCall(request, options.configuration);
+  const call: StructuredCall<ConversationReading> = {
+    ...rest,
+    parse: (value) => {
+      const result = parse(value);
+      // Checked by parse, which removes the field.
+      const { lastMessageFrom = null } = value as Partial<ConversationReading>;
+      return { lastMessageFrom, result };
+    },
+  };
   const timeoutMs = options.timeoutMs ?? AI_TIMEOUT_MS;
   const deadline = Date.now() + timeoutMs;
   try {

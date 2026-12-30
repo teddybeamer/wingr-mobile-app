@@ -21,7 +21,12 @@ import {
   providerResult,
   result,
 } from "./test-fixtures.ts";
-import { REPLIES_SYSTEM_PROMPT, SYSTEM_PROMPT } from "./prompting.ts";
+import {
+  FOLLOW_UP_SYSTEM_PROMPT,
+  NO_REMATCH_RULE,
+  REPLIES_SYSTEM_PROMPT,
+  SYSTEM_PROMPT,
+} from "./prompting.ts";
 
 function completion(
   content: unknown = JSON.stringify(orderedProviderResult),
@@ -490,4 +495,102 @@ test("TEMPORARY: only WiNGR 1.0's consent selects Gemini; it changes model, prov
     },
     current,
   );
+});
+
+const followUp = {
+  myLastMessage: "ramen by the canal",
+  language: "en",
+  vibeCheck: { ...result.vibeCheck, summary: "They have not answered yet." },
+  reply: ": Bring an appetite",
+};
+const userWroteLast = { ...orderedProviderResult, lastMessageFrom: "user" };
+// Answers each request in turn and keeps what was asked.
+function answering(...answers: (() => Response)[]) {
+  const prompts: string[] = [];
+  let dispatches = 0;
+  return {
+    dispatches: () => dispatches,
+    prompts,
+    options: {
+      fetchImpl: (async (_url, init) => {
+        prompts.push(JSON.parse(String(init?.body)).messages[0].content);
+        return answers[prompts.length - 1]();
+      }) as typeof fetch,
+      onProviderDispatch: async () => {
+        dispatches++;
+      },
+    },
+  };
+}
+test("when the user wrote last, a second request with its own prompt writes the follow-up", async () => {
+  const calls = answering(
+    () => completion(JSON.stringify(userWroteLast)),
+    () => completion(JSON.stringify(followUp)),
+  );
+  const value = await analyzeConversationScreenshot(input, "key", calls.options);
+  // The copied message and the language never leave the server.
+  assert.deepEqual(value, {
+    ...providerResult,
+    vibeCheck: followUp.vibeCheck,
+    replies: ["Bring an appetite"],
+  });
+  assert.deepEqual(calls.prompts, [
+    REPLIES_SYSTEM_PROMPT,
+    FOLLOW_UP_SYSTEM_PROMPT,
+  ]);
+  assert.equal(calls.dispatches(), 1);
+});
+test("a failed second request falls back to the first answer", async () => {
+  for (const failure of [
+    () => completion("not JSON"),
+    () => completion(JSON.stringify({ ...followUp, vibeCheck: null })),
+    () => new Response("{}", { status: 503 }),
+  ]) {
+    const calls = answering(
+      () => completion(JSON.stringify(userWroteLast)),
+      failure,
+    );
+    assert.deepEqual(
+      await analyzeConversationScreenshot(input, "key", calls.options),
+      providerResult,
+    );
+    assert.equal(calls.prompts.length, 2);
+  }
+});
+test("an invented rematch is written again once, unless the user mentioned one", async () => {
+  const rematch = { ...orderedProviderResult, replies: ["Jeg kræver revanche"] };
+  const calls = answering(
+    () => completion(JSON.stringify(rematch)),
+    () => completion(),
+  );
+  assert.deepEqual(
+    await analyzeConversationScreenshot(input, "key", calls.options),
+    providerResult,
+  );
+  assert.equal(calls.prompts[1], `${REPLIES_SYSTEM_PROMPT}\n${NO_REMATCH_RULE}`);
+  assert.equal(calls.dispatches(), 1);
+
+  const played = answering(() => completion(JSON.stringify(rematch)));
+  const value = await analyzeConversationScreenshot(
+    { ...input, extraContext: "hun skylder mig en revanche" },
+    "key",
+    played.options,
+  );
+  assert.deepEqual(value.replies, rematch.replies);
+  assert.equal(played.prompts.length, 1);
+});
+test("no second request when the match wrote last, or when time is short", async () => {
+  const calls = answering(() => completion());
+  await analyzeConversationScreenshot(input, "key", calls.options);
+  assert.equal(calls.prompts.length, 1);
+
+  const late = answering(() => completion(JSON.stringify(userWroteLast)));
+  assert.deepEqual(
+    await analyzeConversationScreenshot(input, "key", {
+      ...late.options,
+      timeoutMs: MIN_RETRY_MS - 1,
+    }),
+    providerResult,
+  );
+  assert.equal(late.prompts.length, 1);
 });

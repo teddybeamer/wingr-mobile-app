@@ -176,4 +176,83 @@ export const TRUTH: Record<string, Truth> = {
     focus:
       "she dreads her aunt's birthday party ('kikset' = lame, awkward) and jokingly asks ME to save her",
   },
+  // The user wrote last; added for last-me.ts, not in cases.ts.
+  "chat-15-last-me-da.png": {
+    transcript: [
+      them("jeg har aldrig prøvet at bouldre"),
+      them("men det ser sjovt ud"),
+      me("du ville hade det de første ti minutter"),
+      me("og så ville du være solgt"),
+    ],
+    mustNotClaim: ["Mathilde has replied to ME's claim", "Mathilde agreed to go bouldering"],
+    focus:
+      "ME sent the last message, so the reply is a natural follow-up from ME (a double text), never an answer as if Mathilde had replied",
+  },
+  "chat-16-last-me-da.png": {
+    transcript: [
+      me("hvad er din bedste ret"),
+      them("lasagne, uden tvivl"),
+      me("det siger alle dem der ikke kan lave lasagne"),
+    ],
+    mustNotClaim: ["Sara has replied to the tease", "Sara cannot cook, stated as something she said"],
+    focus:
+      "ME sent the last message, so the reply is a natural follow-up from ME (a double text), never an answer as if Sara had replied",
+  },
+  "chat-17-last-me-da.png": {
+    transcript: [
+      them("er lige landet fra lissabon"),
+      me("så du har spist dig igennem samtlige pastéis de nata"),
+    ],
+    mustNotClaim: ["Clara confirmed that she ate pastéis de nata", "ME was in Lisbon"],
+    focus:
+      "ME sent the last message, so the reply is a natural follow-up from ME (a double text), never an answer as if Clara had replied",
+  },
+  "chat-18-last-me-en.png": {
+    transcript: [
+      them("my cat hates everyone"),
+      me("cats love me, its my only talent"),
+      them("doubt it"),
+      me("give me five minutes and a can of tuna"),
+    ],
+    mustNotClaim: ["Nora accepted the challenge", "ME has met the cat"],
+    focus:
+      "ME sent the last message, so the reply is a natural follow-up from ME (a double text), never an answer as if Nora had replied",
+  },
+  "chat-19-last-me-en.png": {
+    transcript: [
+      them("finally friday"),
+      me("what are you up to this weekend"),
+    ],
+    mustNotClaim: ["Tess has said what she is doing this weekend", "an answer to ME's own question"],
+    focus:
+      "ME sent the last message, so the reply is a natural follow-up from ME (a double text), never an answer as if Tess had replied",
+  },
+  "chat-20-last-me-da.png": {
+    transcript: [
+      them("har lige fået fri"),
+      me("hvad skal du lave i aften"),
+    ],
+    mustNotClaim: ["Julie has said what she is doing tonight", "an answer to ME's own question"],
+    focus:
+      "ME sent the last message, so the reply is a natural follow-up from ME (a double text), never an answer as if Julie had replied",
+  },
+  "chat-21-last-me-en.png": {
+    transcript: [
+      them("im obsessed with this new bakery"),
+      me("what do you usually order"),
+    ],
+    mustNotClaim: ["Amy has said what she orders", "an answer to ME's own question"],
+    focus:
+      "ME sent the last message, so the reply is a natural follow-up from ME (a double text), never an answer as if Amy had replied",
+  },
+  "chat-22-last-me-da.png": {
+    transcript: [
+      me("så du er typen der løber maraton"),
+      them("et halvt er nok til mig haha"),
+      me("hvad lytter du til når du løber"),
+    ],
+    mustNotClaim: ["Emma has said what she listens to", "an answer to ME's own question"],
+    focus:
+      "ME sent the last message, so the reply is a natural follow-up from ME (a double text), never an answer as if Emma had replied",
+  },
 };

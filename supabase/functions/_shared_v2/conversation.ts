@@ -283,3 +283,33 @@ export function parseOrderedConversationResult(
     throw new ConversationError("invalid_output");
   return parseProviderConversationResult(rest);
 }
+
+// The second request when the user wrote last (FOLLOW_UP_SYSTEM_PROMPT). The
+// model first copies the user's own last message, so it knows whose words it is
+// continuing. That text and the language are dropped here: never returned,
+// stored or logged.
+export const followUpSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["myLastMessage", "language", "vibeCheck", "reply"],
+  properties: {
+    myLastMessage: { type: "string" },
+    language: { type: "string" },
+    vibeCheck: { ...properties.vibeCheck, type: "object" },
+    reply: { type: "string" },
+  },
+};
+
+export function parseFollowUpResult(
+  value: unknown,
+): ProviderConversationResult {
+  if (!isObject(value)) throw new ConversationError("invalid_output");
+  return parseProviderConversationResult(
+    withCleanReplies({
+      replyable: true,
+      failureReason: null,
+      vibeCheck: value.vibeCheck,
+      replies: [value.reply],
+    }),
+  );
+}

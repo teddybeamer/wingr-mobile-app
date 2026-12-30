@@ -128,3 +128,17 @@ ul{margin:0;padding:0 20px;list-style:none;font-size:17px;line-height:2}li:befor
     return base % (css, body)
 pages = {"opener-da-01-profil.html": hinge_da(), "opener-da-02-bio.html": tinder_da(), "opener-da-03-story.html": story_da(), "opener-da-04-note.html": note_da()}
 for n,c in pages.items(): pathlib.Path(n).write_text(c)
+
+
+# --- The user wrote last, for last-me.ts (not in cases.ts), 2026-12-30 ---
+pages = {
+ "chat-15-last-me-da.html": instagram("mathilde.h", [("them","jeg har aldrig prøvet at bouldre"),("them","men det ser sjovt ud"),("me","du ville hade det de første ti minutter"),("me","og så ville du være solgt")]),
+ "chat-16-last-me-da.html": whatsapp("Sara", [("me","hvad er din bedste ret"),("them","lasagne, uden tvivl"),("me","det siger alle dem der ikke kan lave lasagne")]),
+ "chat-17-last-me-da.html": imessage("Clara", [("them","er lige landet fra lissabon"),("me","så du har spist dig igennem samtlige pastéis de nata")], True),
+ "chat-18-last-me-en.html": instagram("nora.lind", [("them","my cat hates everyone"),("me","cats love me, its my only talent"),("them","doubt it"),("me","give me five minutes and a can of tuna")]),
+ "chat-19-last-me-en.html": whatsapp("Tess", [("them","finally friday"),("me","what are you up to this weekend")]),
+ "chat-20-last-me-da.html": imessage("Julie", [("them","har lige fået fri"),("me","hvad skal du lave i aften")], True),
+ "chat-21-last-me-en.html": instagram("amy.r", [("them","im obsessed with this new bakery"),("me","what do you usually order")]),
+ "chat-22-last-me-da.html": whatsapp("Emma", [("me","så du er typen der løber maraton"),("them","et halvt er nok til mig haha"),("me","hvad lytter du til når du løber")]),
+}
+for n,c in pages.items(): pathlib.Path(n).write_text(c)
