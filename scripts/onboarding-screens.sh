@@ -28,7 +28,6 @@ DEFAULT_DEVICES=(
   "WiNGR 13 mini|iPhone 13 mini (375×812)|large"
   "iPhone 17|iPhone 17 (402×874)|large"
   "iPhone 17 Pro Max|iPhone 17 Pro Max (440×956)|large"
-  "iPad (A16)|iPad, iPhone-vindue|large"
   "iPhone 17|iPhone 17, største tekst|accessibility-extra-extra-extra-large"
 )
 if [ -n "${DEVICES:-}" ]; then IFS=';' read -r -a LIST <<< "$DEVICES"; else LIST=("${DEFAULT_DEVICES[@]}"); fi
