@@ -29,8 +29,18 @@ import {
 // three replies to pick from. "Send message" lights up once one is picked.
 
 const CARD_AFTER_TITLE_MS = 80;
-const OPTIONS_AFTER_CARD_MS = 260;
+// "pick your move:" rises after the card, just before the replies.
+const PROMPT_AFTER_CARD_MS = 420;
+const OPTIONS_AFTER_PROMPT_MS = 220;
 const OPTION_STAGGER_MS = 90;
+// The story is 296 × 307. When the three replies do not fit below it, it gets
+// narrower (and so shorter) until they do, down to this width; below that, the
+// page scrolls.
+const STORY_ASPECT = 296 / 307;
+const STORY_WIDTH = 298;
+const MIN_STORY_WIDTH = 150;
+const COMPACT_BELOW = 220;
+const FIT_MARGIN = 8;
 
 export function MovePage({
   active,
@@ -44,11 +54,16 @@ export function MovePage({
   onSend: (moveIndex: number) => void;
 }) {
   const [cardShown, setCardShown] = useState(instant);
+  const [promptShown, setPromptShown] = useState(instant);
   const [optionsShown, setOptionsShown] = useState(
     instant ? flow.moves.length : 0,
   );
   const [selected, setSelected] = useState<number | null>(null);
   const cta = useSharedValue(instant ? 1 : 0);
+  const [viewportHeight, setViewportHeight] = useState(0);
+  const [contentHeight, setContentHeight] = useState(0);
+  const [slotWidth, setSlotWidth] = useState(0);
+  const [storyWidth, setStoryWidth] = useState<number | null>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   useEffect(
@@ -62,14 +77,17 @@ export function MovePage({
     timers.current.push(setTimeout(run, ms));
   };
 
-  // Once the title has typed in: the card, then the replies, then the button.
+  // Once the title has typed in: the card, "pick your move:", the replies,
+  // then the button.
   const showRest = () => {
     if (instant) return;
     at(CARD_AFTER_TITLE_MS, () => {
       setCardShown(true);
       haptics.medium();
     });
-    const optionsAt = CARD_AFTER_TITLE_MS + OPTIONS_AFTER_CARD_MS;
+    const promptAt = CARD_AFTER_TITLE_MS + PROMPT_AFTER_CARD_MS;
+    at(promptAt, () => setPromptShown(true));
+    const optionsAt = promptAt + OPTIONS_AFTER_PROMPT_MS;
     flow.moves.forEach((_, index) => {
       at(optionsAt + index * OPTION_STAGGER_MS, () =>
         setOptionsShown(index + 1),
@@ -92,17 +110,42 @@ export function MovePage({
   };
 
   const cardStyle = useRise(cardShown, instant);
+  const promptStyle = useRise(promptShown, instant);
   const ctaStyle = useAnimatedStyle(() => ({
     opacity: cta.value,
     transform: [{ translateY: (1 - cta.value) * 16 }],
   }));
   const story = flow.kind === "story";
 
+  // Measured once at full width: everything is laid out from the start
+  // (invisible until it plays), so the height does not change afterwards.
+  useEffect(() => {
+    if (!story || storyWidth !== null) return;
+    if (!viewportHeight || !contentHeight || !slotWidth) return;
+    const full = Math.min(STORY_WIDTH, slotWidth);
+    const overflow = contentHeight - viewportHeight;
+    setStoryWidth(
+      overflow > 0.5
+        ? Math.max(
+            MIN_STORY_WIDTH,
+            full - (overflow + FIT_MARGIN) * STORY_ASPECT,
+          )
+        : full,
+    );
+  }, [contentHeight, slotWidth, story, storyWidth, viewportHeight]);
+
   return (
     <View style={styles.page}>
       <ScrollView
         bounces={false}
         contentContainerStyle={styles.scrollContent}
+        onContentSizeChange={(width, height) => {
+          setSlotWidth(width);
+          setContentHeight(height);
+        }}
+        onLayout={({ nativeEvent }) =>
+          setViewportHeight(nativeEvent.layout.height)
+        }
         showsVerticalScrollIndicator={false}
       >
         <WelcomeTitle
@@ -112,10 +155,17 @@ export function MovePage({
           play={active}
         />
         <Animated.View
-          style={[story ? styles.storyCard : styles.phoneCard, cardStyle]}
+          style={[
+            story ? styles.storyCard : styles.phoneCard,
+            story && storyWidth !== null && { width: storyWidth },
+            cardStyle,
+          ]}
         >
           {story ? (
-            <StoryCard caption={flow.opener} />
+            <StoryCard
+              caption={flow.opener}
+              compact={storyWidth !== null && storyWidth < COMPACT_BELOW}
+            />
           ) : (
             <PhoneCard gap={16}>
               <TheirMessage text={flow.opener} />
@@ -127,9 +177,11 @@ export function MovePage({
           accessibilityRole="radiogroup"
           style={[styles.options, story && styles.optionsTight]}
         >
-          <Text maxFontSizeMultiplier={1.2} style={styles.prompt}>
-            pick your move:
-          </Text>
+          <Animated.View style={promptStyle}>
+            <Text maxFontSizeMultiplier={1.2} style={styles.prompt}>
+              pick your move:
+            </Text>
+          </Animated.View>
           {flow.moves.map((move, index) => (
             <Option
               instant={instant}
@@ -141,11 +193,13 @@ export function MovePage({
             />
           ))}
         </View>
+        {/* The same space above and below the replies. */}
+        <View style={styles.spacer} />
       </ScrollView>
 
       <Animated.View
         pointerEvents={optionsShown === flow.moves.length ? "auto" : "none"}
-        style={[styles.cta, ctaStyle]}
+        style={ctaStyle}
       >
         <ActionButton
           disabled={selected === null}
@@ -203,7 +257,6 @@ function Option({
 }
 
 const styles = StyleSheet.create({
-  cta: { paddingTop: spacing.lg },
   option: {
     borderBottomLeftRadius: 14,
     borderBottomRightRadius: 14,
@@ -249,7 +302,7 @@ const styles = StyleSheet.create({
   storyCard: {
     alignSelf: "center",
     marginTop: spacing.xl,
-    maxWidth: 298,
+    maxWidth: STORY_WIDTH,
     width: "100%",
   },
 });

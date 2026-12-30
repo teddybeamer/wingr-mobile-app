@@ -6,7 +6,8 @@ import { colors } from "../../theme";
 
 // The dark glass photo card of the testimonials and the paywall (Figma "onboarding
 // dec 28", e and f): a blue hairline, a soft drop shadow and neutral/700 glows
-// clipped inside it.
+// clipped inside it. It may shrink in height: give the photo inside it
+// `flexShrink: 1` so the photo gives up the space and the text keeps its size.
 
 // One of the blurred ellipses. `blur` is the SVG standard deviation (half the
 // Figma blur); `at` places the ellipse itself, as in Figma, from the card's
@@ -67,6 +68,7 @@ const RADIUS = 23.25;
 
 const styles = StyleSheet.create({
   card: {
+    flexShrink: 1,
     backgroundColor: "rgba(23, 23, 23, 0.5)",
     borderColor: colors.blue600,
     borderRadius: RADIUS,
@@ -79,6 +81,7 @@ const styles = StyleSheet.create({
     alignSelf: "center",
     borderRadius: RADIUS,
     boxShadow: "0px 5.844px 4.87px rgba(0, 0, 0, 0.8)",
+    flexShrink: 1,
     width: "100%",
   },
 });

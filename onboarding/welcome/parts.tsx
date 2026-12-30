@@ -30,9 +30,10 @@ import { type TextGradient, Typewriter } from "./Typewriter";
 
 // Shared parts of the welcome screens (Figma "Onboarding 17dec").
 
+// Figma ends on blue/500; blue/400 is softer on short words such as "move?".
 export const TITLE_GRADIENT: TextGradient = {
   from: colors.blue100,
-  to: colors.blue500,
+  to: colors.blue400,
 };
 
 const RISE_SPRING = { damping: 12, mass: 0.7, stiffness: 240 };
@@ -56,7 +57,7 @@ export function useRise(shown: boolean, instant: boolean) {
 }
 
 // Two-line page title, typed line by line. A line marked `gradient` uses the
-// blue/100 to blue/500 fill.
+// blue/100 to blue/400 fill.
 export function WelcomeTitle({
   fontSize = 32,
   instant,
@@ -392,7 +393,7 @@ export function MyMessage({ text }: { text: string }) {
       <View style={styles.myBubble}>
         <GlowEllipse
           blur={17.0357}
-          fill={colors.indigo700}
+          fill={colors.blue500}
           rx={53.8327}
           ry={19.7614}
           style={{ left: 83.22 - 2 * 17.0357, top: 25.21 - 2 * 17.0357 }}
@@ -410,7 +411,14 @@ export function MyMessage({ text }: { text: string }) {
 // fills the width it is given; positions are fractions of the 296 × 307 frame.
 const EMMA_STORY = require("../../assets/images/redesign/welcome/emma-story.jpg");
 
-export function StoryCard({ caption }: { caption: string }) {
+// `compact` is for a story shown small: the caption shrinks with it.
+export function StoryCard({
+  caption,
+  compact = false,
+}: {
+  caption: string;
+  compact?: boolean;
+}) {
   const fadeId = `storyFade${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   return (
     <View style={styles.story}>
@@ -447,7 +455,10 @@ export function StoryCard({ caption }: { caption: string }) {
           Emma.culate
         </Text>
       </View>
-      <Text maxFontSizeMultiplier={1.2} style={styles.storyCaption}>
+      <Text
+        maxFontSizeMultiplier={compact ? 1 : 1.2}
+        style={[styles.storyCaption, compact && styles.storyCaptionCompact]}
+      >
         {caption}
       </Text>
     </View>
@@ -525,6 +536,7 @@ const styles = StyleSheet.create({
     top: "7.89%",
     width: "83.74%",
   },
+  storyCaptionCompact: { fontSize: 11, width: "80%" },
   storyCaption: {
     color: colors.white,
     fontFamily: fontFamilies.displayMedium,

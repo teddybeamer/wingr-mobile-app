@@ -1,13 +1,6 @@
 import { ArrowRight } from "@solar-icons/react-native/Linear";
 import { useEffect, useRef, useState } from "react";
-import {
-  Image,
-  ScrollView,
-  StyleSheet,
-  Text,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { Image, StyleSheet, Text, View } from "react-native";
 import Animated, { useReducedMotion } from "react-native-reanimated";
 
 import { ActionButton } from "../../components/ActionButton";
@@ -28,13 +21,17 @@ import type { OnboardingScreenProps } from "../types/onboarding";
 
 const GF_PHOTO = require("../../assets/images/redesign/welcome/testimonial-gf.jpg");
 const DATE_PHOTO = require("../../assets/images/redesign/welcome/testimonial-date.jpg");
-const DATE_CROP = { height: 188.71, left: 0.01, top: -64.93, width: 99.91 };
+// The photo is 3:4. Figma shows it at 99.91 % of the frame width, with the
+// frame's centre 60.9 % of the way down the photo.
+const DATE_ASPECT = 3 / 4;
+const DATE_WIDTH = 0.9991;
+const DATE_FOCUS_Y = 0.609;
 
 const CARD_WIDTH = 276.467;
+// The Figma photo height. On shorter screens the photos give up height so both
+// cards and Continue always fit; the text and the card width stay the same.
 const PHOTO_HEIGHT = 182.672;
-// Small iPhones (SE, mini) get shorter photos so both cards and Continue fit.
-const SMALL_SCREEN_HEIGHT = 700;
-const SMALL_PHOTO_HEIGHT = 120;
+const MIN_PHOTO_HEIGHT = 56;
 
 const CARD_STAGGER_MS = 260;
 const CTA_AFTER_MS = 300;
@@ -75,9 +72,6 @@ const TESTIMONIALS: Testimonial[] = [
 
 export function TestimonialsScreen(props: OnboardingScreenProps) {
   const instant = useReducedMotion();
-  const { height } = useWindowDimensions();
-  const photoHeight =
-    height < SMALL_SCREEN_HEIGHT ? SMALL_PHOTO_HEIGHT : PHOTO_HEIGHT;
   const [cardsShown, setCardsShown] = useState(
     instant ? TESTIMONIALS.length : 0,
   );
@@ -124,22 +118,17 @@ export function TestimonialsScreen(props: OnboardingScreenProps) {
         onDone={showRest}
         play
       />
-      <ScrollView
-        contentContainerStyle={styles.cardsContent}
-        showsVerticalScrollIndicator={false}
-        style={styles.cards}
-      >
+      <View style={styles.cards}>
         {TESTIMONIALS.map((testimonial, index) => (
           <TestimonialCard
             instant={instant}
             key={testimonial.attribution}
-            photoHeight={photoHeight}
             shown={index < cardsShown}
             testimonial={testimonial}
             variant={index}
           />
         ))}
-      </ScrollView>
+      </View>
       <Animated.View
         pointerEvents={ctaShown ? "auto" : "none"}
         style={ctaStyle}
@@ -160,13 +149,11 @@ export function TestimonialsScreen(props: OnboardingScreenProps) {
 
 function TestimonialCard({
   instant,
-  photoHeight,
   shown,
   testimonial,
   variant,
 }: {
   instant: boolean;
-  photoHeight: number;
   shown: boolean;
   testimonial: Testimonial;
   variant: number;
@@ -183,23 +170,18 @@ function TestimonialCard({
       style={[styles.cardRise, riseStyle]}
     >
       <GlassCard glows={testimonial.glows} maxWidth={CARD_WIDTH}>
-        <View style={[styles.photoFrame, { height: photoHeight }]}>
-          {variant === 0 ? (
+        {variant === 0 ? (
+          <View style={styles.photoFrame}>
             <Image
               accessibilityIgnoresInvertColors
               resizeMode="cover"
               source={GF_PHOTO}
               style={styles.photoFill}
             />
-          ) : (
-            <Image
-              accessibilityIgnoresInvertColors
-              resizeMode="stretch"
-              source={DATE_PHOTO}
-              style={styles.dateCrop}
-            />
-          )}
-        </View>
+          </View>
+        ) : (
+          <DatePhoto />
+        )}
         <View
           style={[
             styles.quoteBubble,
@@ -227,6 +209,43 @@ function TestimonialCard({
   );
 }
 
+// The sunset photo, cropped around the same point as in Figma whatever height
+// the frame ends up with.
+function DatePhoto() {
+  const [frame, setFrame] = useState<{ height: number; width: number }>();
+  const width = (frame?.width ?? 0) * DATE_WIDTH;
+  const height = width / DATE_ASPECT;
+  const top = frame
+    ? Math.min(
+        0,
+        Math.max(
+          frame.height - height,
+          frame.height / 2 - DATE_FOCUS_Y * height,
+        ),
+      )
+    : 0;
+  return (
+    <View
+      onLayout={({ nativeEvent }) =>
+        setFrame({
+          height: nativeEvent.layout.height,
+          width: nativeEvent.layout.width,
+        })
+      }
+      style={styles.photoFrame}
+    >
+      {frame ? (
+        <Image
+          accessibilityIgnoresInvertColors
+          resizeMode="cover"
+          source={DATE_PHOTO}
+          style={[styles.datePhoto, { height, top, width }]}
+        />
+      ) : null}
+    </View>
+  );
+}
+
 const PHOTO_RADIUS = 16.852;
 
 const styles = StyleSheet.create({
@@ -234,12 +253,12 @@ const styles = StyleSheet.create({
     fontFamily: fontFamilies.displayMedium,
     fontSize: 14,
   },
-  cardRise: { width: "100%" },
-  cards: { flex: 1, marginVertical: spacing.xl },
-  cardsContent: {
-    flexGrow: 1,
+  cardRise: { flexShrink: 1, width: "100%" },
+  cards: {
+    flex: 1,
     gap: 16,
     justifyContent: "center",
+    marginVertical: spacing.xl,
   },
   page: {
     flex: 1,
@@ -247,17 +266,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.xl,
     paddingTop: 24,
   },
-  // Figma's crop of the second photo, in percent of the frame.
-  dateCrop: {
-    height: `${DATE_CROP.height}%`,
-    left: `${DATE_CROP.left}%`,
-    position: "absolute",
-    top: `${DATE_CROP.top}%`,
-    width: `${DATE_CROP.width}%`,
-  },
+  datePhoto: { left: "0.01%", position: "absolute" },
   photoFill: { height: "100%", width: "100%" },
   photoFrame: {
     borderRadius: PHOTO_RADIUS,
+    flexShrink: 1,
+    height: PHOTO_HEIGHT,
+    minHeight: MIN_PHOTO_HEIGHT,
     overflow: "hidden",
     width: "100%",
   },

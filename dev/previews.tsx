@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { CancelReasonPreview } from "./CancelReasonPreview";
 import { ChoosePreview } from "./ChoosePreview";
 import { ChosenPreview } from "./ChosenPreview";
 import { ErrorDialogPreview } from "./ErrorDialogPreview";
@@ -209,6 +210,11 @@ export const PREVIEWS: PreviewEntry[] = [
     id: "more-sheet",
     title: "More sheet (paywall, with Restore Purchases)",
     render: () => <MoreSheetPreview />,
+  },
+  {
+    id: "cancel-reason",
+    title: "Paywall · question after a cancelled purchase",
+    render: () => <CancelReasonPreview />,
   },
   {
     id: "tone-sheet",

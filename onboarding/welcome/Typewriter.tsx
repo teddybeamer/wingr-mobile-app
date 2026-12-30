@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   StyleSheet,
   type StyleProp,
@@ -7,7 +14,9 @@ import {
   type TextStyle,
   View,
 } from "react-native";
+import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 
+import { colors } from "../../theme";
 import { haptics } from "./haptics";
 
 // Fast enough to feel instant, slow enough to read as typing.
@@ -22,54 +31,36 @@ type Line = {
   y: number;
 };
 
-// Mixes two #RRGGBB colours.
-function mix(from: string, to: string, amount: number) {
-  const channel = (hex: string, index: number) =>
-    parseInt(hex.slice(1 + index * 2, 3 + index * 2), 16);
-  const value = [0, 1, 2]
-    .map((index) =>
-      Math.round(
-        channel(from, index) +
-          (channel(to, index) - channel(from, index)) * amount,
-      )
-        .toString(16)
-        .padStart(2, "0"),
-    )
-    .join("");
-  return `#${value}`;
+function isEmoji(character: string) {
+  const code = character.codePointAt(0) ?? 0;
+  return (
+    code >= 0x1f000 ||
+    (code >= 0x2600 && code <= 0x27bf) ||
+    // The joiner and variation selector inside an emoji.
+    code === 0x200d ||
+    code === 0xfe0f
+  );
 }
 
-// A left-to-right gradient as one colour per character: the Figma fill runs
-// from `from` at 17.7 % of the line to `to` at 82.6 %.
+// "time to cook 🔥" -> ["time to cook ", "🔥"].
+function splitEmoji(characters: string[]) {
+  const runs: { emoji: boolean; text: string }[] = [];
+  for (const character of characters) {
+    const emoji = isEmoji(character);
+    const last = runs[runs.length - 1];
+    if (last && last.emoji === emoji) last.text += character;
+    else runs.push({ emoji, text: character });
+  }
+  return runs;
+}
+
+// A left-to-right gradient across the text, gliding through the letters.
 export type TextGradient = { from: string; to: string };
 
-function gradientColor(gradient: TextGradient, index: number, length: number) {
-  if (length <= 1) return gradient.from;
-  const position = index / (length - 1);
-  const amount = Math.min(1, Math.max(0, (position - 0.177) / (0.826 - 0.177)));
-  return mix(gradient.from, gradient.to, amount);
-}
+// The gradient's few points past the words, so it covers their outer edges.
+const GRADIENT_BLEED = 2;
 
-// Text that types itself in. The full text is laid out invisibly first, so the
-// lines break exactly where the finished text does and nothing moves while it
-// types. Each line then shows its typed part: left-aligned text shows only that
-// part (so an emoji that is not typed yet stays hidden), centred text keeps the
-// rest of the line as transparent text so the typed part stays in place.
-//
-// `play` starts it; `instant` (Reduce Motion) shows the whole text at once.
-// A haptic tick plays every `hapticEvery` characters.
-export function Typewriter({
-  align = "left",
-  charMs = TYPE_CHAR_MS,
-  gradient,
-  gradientFrom = 0,
-  hapticEvery = 2,
-  instant = false,
-  onDone,
-  play,
-  style,
-  text,
-}: {
+type Props = {
   align?: "left" | "center";
   charMs?: number;
   gradient?: TextGradient;
@@ -82,7 +73,39 @@ export function Typewriter({
   play: boolean;
   style: StyleProp<TextStyle>;
   text: string;
-}) {
+};
+
+// Text that types itself in. The full text is laid out invisibly first, so the
+// lines break exactly where the finished text does and nothing moves while it
+// types. Each line then shows its typed part: left-aligned text shows only that
+// part (so an emoji that is not typed yet stays hidden), centred text keeps the
+// rest of the line as transparent text so the typed part stays in place.
+//
+// The emoji font is taller than ours, so a line would grow and push its text down
+// the moment an emoji is typed. Left-aligned lines therefore draw their emoji as a
+// Text of its own beside the words, also once everything is typed.
+//
+// `play` starts it; `instant` (Reduce Motion) shows the whole text at once.
+// A haptic tick plays every `hapticEvery` characters.
+export function Typewriter({ gradient, gradientFrom = 0, ...props }: Props) {
+  if (!gradient) return <TypedWords {...props} />;
+  return (
+    <GradientWords {...props} from={gradientFrom} gradient={gradient}>
+      <TypedWords {...props} />
+    </GradientWords>
+  );
+}
+
+function TypedWords({
+  align = "left",
+  charMs = TYPE_CHAR_MS,
+  hapticEvery = 2,
+  instant = false,
+  onDone,
+  play,
+  style,
+  text,
+}: Omit<Props, "gradient" | "gradientFrom">) {
   const characters = useMemo(() => Array.from(text), [text]);
   const [count, setCount] = useState(instant ? characters.length : 0);
   const [lines, setLines] = useState<Line[] | null>(null);
@@ -112,36 +135,18 @@ export function Typewriter({
     return () => clearInterval(timer);
   }, [characters, charMs, hapticEvery, instant, play]);
 
-  const colorAt = (index: number) =>
-    gradient && index >= gradientFrom
-      ? gradientColor(
-          gradient,
-          index - gradientFrom,
-          characters.length - gradientFrom,
-        )
-      : undefined;
-
-  // Characters as nested Texts, each in its gradient colour.
-  const renderCharacters = (first: number, last: number) => {
-    if (!gradient) return characters.slice(first, last).join("");
-    return characters.slice(first, last).map((character, offset) => (
-      <Text key={first + offset} style={{ color: colorAt(first + offset) }}>
-        {character}
-      </Text>
-    ));
-  };
-
   const textAlign = align === "center" ? "center" : "left";
   const done = count >= characters.length;
+  const emojiApart = align === "left" && characters.some(isEmoji);
 
-  if (done) {
+  if (done && !(emojiApart && lines)) {
     return (
       <Text
         accessibilityLabel={text}
         maxFontSizeMultiplier={1.2}
         style={[style, { textAlign }]}
       >
-        {renderCharacters(0, characters.length)}
+        {text}
       </Text>
     );
   }
@@ -186,6 +191,35 @@ export function Typewriter({
               Math.max(0, count - line.start),
             );
             const typedEnd = line.start + typedInLine;
+            const lineCharacters = characters.slice(
+              line.start,
+              line.start + length,
+            );
+            if (emojiApart && lineCharacters.some(isEmoji)) {
+              return (
+                <View
+                  key={line.start}
+                  style={[
+                    styles.line,
+                    styles.runs,
+                    { height: line.height, top: line.y },
+                  ]}
+                >
+                  {splitEmoji(characters.slice(line.start, typedEnd)).map(
+                    (run, index) => (
+                      <Text
+                        key={index}
+                        maxFontSizeMultiplier={1.2}
+                        style={style}
+                      >
+                        {/* A space at the end of a Text can lose its width. */}
+                        {run.text.replace(/\n/g, "").replace(/ $/, "\u00a0")}
+                      </Text>
+                    ),
+                  )}
+                </View>
+              );
+            }
             return (
               <Text
                 key={line.start}
@@ -197,7 +231,7 @@ export function Typewriter({
                   { height: line.height, textAlign, top: line.y },
                 ]}
               >
-                {renderCharacters(line.start, typedEnd)}
+                {characters.slice(line.start, typedEnd).join("")}
                 {align === "center" ? (
                   <Text style={styles.transparent}>
                     {characters.slice(typedEnd, line.start + length).join("")}
@@ -212,8 +246,99 @@ export function Typewriter({
   );
 }
 
+// Paints a gradient through white words. The gradient lies on top and only
+// darkens: white letters take its colour, and the background, already darker,
+// stays as it is. So the wrapper needs the page's own background behind it.
+function GradientWords({
+  align = "left",
+  children,
+  from,
+  gradient,
+  style,
+  text,
+}: Omit<Props, "gradient" | "gradientFrom"> & {
+  children: ReactNode;
+  from: number;
+  gradient: TextGradient;
+}) {
+  const id = `words${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
+  const [boxWidth, setBoxWidth] = useState(0);
+  // The whole text and the part the gradient covers, on one line.
+  const [textWidth, setTextWidth] = useState(0);
+  const [partWidth, setPartWidth] = useState(0);
+  const part = Array.from(text).slice(from).join("");
+
+  const width = Math.min(partWidth, boxWidth);
+  const left =
+    align === "center"
+      ? (boxWidth - width) / 2
+      : Math.max(0, Math.min(textWidth, boxWidth) - width);
+
+  // Never past the wrapper: outside its background there is nothing to darken,
+  // and the gradient itself would show.
+  const start = Math.max(0, left - GRADIENT_BLEED);
+  const end = Math.min(boxWidth, left + width + GRADIENT_BLEED);
+
+  const measure = (value: string, onWidth: (width: number) => void) => (
+    <Text
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      maxFontSizeMultiplier={1.2}
+      onLayout={({ nativeEvent }) => onWidth(nativeEvent.layout.width)}
+      style={[style, styles.measure, styles.unbroken]}
+    >
+      {value}
+    </Text>
+  );
+
+  return (
+    <View
+      accessibilityLabel={text}
+      accessible
+      onLayout={({ nativeEvent }) => setBoxWidth(nativeEvent.layout.width)}
+      style={styles.gradientWords}
+    >
+      {measure(text, setTextWidth)}
+      {measure(part, setPartWidth)}
+      {children}
+      {width > 0 ? (
+        <View
+          pointerEvents="none"
+          style={[
+            styles.gradient,
+            {
+              left: start,
+              width: end - start,
+            },
+          ]}
+        >
+          <Svg height="100%" width="100%">
+            <Defs>
+              <LinearGradient id={id} x1="0" x2="1" y1="0" y2="0">
+                <Stop offset="0" stopColor={gradient.from} />
+                <Stop offset="1" stopColor={gradient.to} />
+              </LinearGradient>
+            </Defs>
+            <Rect fill={`url(#${id})`} height="100%" width="100%" />
+          </Svg>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  gradient: {
+    bottom: 0,
+    mixBlendMode: "darken",
+    position: "absolute",
+    top: 0,
+  },
+  gradientWords: { backgroundColor: colors.background },
   line: { left: 0, position: "absolute", right: 0 },
   measure: { opacity: 0 },
+  runs: { alignItems: "center", flexDirection: "row" },
   transparent: { color: "transparent" },
+  // Out of the way, and as wide as its text.
+  unbroken: { left: 0, position: "absolute", top: 0 },
 });

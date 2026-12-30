@@ -175,7 +175,9 @@ export function HomeMoreSheet({
     if (isDeletingAccount) return;
     Alert.alert(
       "Are you sure you want to delete your account?",
-      "This will permanently delete your WiNGR account and associated account data.",
+      // Apple asks apps to say that a subscription keeps billing through Apple
+      // until it is cancelled there; deleting the account does not cancel it.
+      "This will permanently delete your WiNGR account and associated account data.\n\nIf you have WiNGR Unlimited, billing continues through Apple until you cancel it in your Apple ID settings.",
       [
         { text: "No", style: "cancel" },
         {

@@ -15,6 +15,11 @@ import Animated, { useReducedMotion } from "react-native-reanimated";
 import type { PurchasesOffering } from "react-native-purchases";
 
 import { ActionButton } from "../../components/ActionButton";
+import { CancelReasonSheet } from "../../components/CancelReasonSheet";
+import {
+  type CancelReasonId,
+  claimCancelReasonQuestion,
+} from "../../lib/paywall-cancel";
 import { posthog } from "../../lib/posthog";
 import {
   getRevenueCatPackage,
@@ -46,10 +51,12 @@ import type { OnboardingScreenProps } from "../types/onboarding";
 
 const DATE_PHOTO = require("../../assets/images/redesign/welcome/date-sunset.jpg");
 const PHOTO_CARD_WIDTH = 312;
+// The Figma photo height. On shorter screens the photo gives up height so the
+// plans and the button always fit.
 const PHOTO_HEIGHT = 291;
-// Small iPhones (SE, mini) get a shorter photo so the plans and the button fit.
+const MIN_PHOTO_HEIGHT = 80;
+// Small iPhones (SE, mini) also get a smaller gap above the plans.
 const SMALL_SCREEN_HEIGHT = 700;
-const SMALL_PHOTO_HEIGHT = 150;
 const PHOTO_GLOWS: CardGlow[] = [
   { ...SMALL_GLOW, at: { left: 239.38, top: 176.22 } },
   { ...SMALL_GLOW, at: { left: 229.38, top: -8.78 } },
@@ -63,6 +70,8 @@ const TERMS_URL = "https://trywingr.com/terms";
 
 const PLANS_AFTER_MS = 260;
 const CTA_AFTER_MS = 300;
+// Lets Apple's purchase sheet leave the screen before the question comes up.
+const CANCEL_QUESTION_AFTER_MS = 600;
 
 export function PaywallScreen(props: OnboardingScreenProps) {
   const instant = useReducedMotion();
@@ -95,6 +104,45 @@ export function PaywallScreen(props: OnboardingScreenProps) {
   const [offeringsLoading, setOfferingsLoading] = useState(true);
   const [action, setAction] = useState<"idle" | "purchasing">("idle");
   const actionInFlight = useRef(false);
+  // The plan whose purchase was cancelled, while "what stopped you?" is open.
+  const [cancelledPlan, setCancelledPlan] = useState<RevenueCatPlan | null>(
+    null,
+  );
+  const moreVisibleRef = useRef(props.moreVisible);
+  moreVisibleRef.current = props.moreVisible;
+
+  const askCancelReason = (plan: RevenueCatPlan) => {
+    timers.current.push(
+      setTimeout(async () => {
+        // Never on top of a new purchase or the More sheet, and not when usage
+        // data is switched off: the answer would go nowhere.
+        const blocked = () =>
+          actionInFlight.current || moreVisibleRef.current || posthog.optedOut;
+        if (blocked()) return;
+        // Dev builds always ask, so it can be tried more than once.
+        if (!(await claimCancelReasonQuestion()) && !__DEV__) return;
+        if (blocked()) return;
+        setCancelledPlan(plan);
+        posthog.capture("paywall_cancel_reason_shown", { plan });
+      }, CANCEL_QUESTION_AFTER_MS),
+    );
+  };
+
+  const answerCancelReason = (reason: CancelReasonId) => {
+    if (!cancelledPlan) return;
+    haptics.tick();
+    posthog.capture("paywall_cancel_reason_selected", {
+      plan: cancelledPlan,
+      reason,
+    });
+    setCancelledPlan(null);
+  };
+
+  const skipCancelReason = () => {
+    if (!cancelledPlan) return;
+    posthog.capture("paywall_cancel_reason_skipped", { plan: cancelledPlan });
+    setCancelledPlan(null);
+  };
 
   useEffect(() => {
     let mounted = true;
@@ -162,6 +210,7 @@ export function PaywallScreen(props: OnboardingScreenProps) {
     } catch (failure) {
       if (isRevenueCatPurchaseCancelled(failure)) {
         posthog.capture("paywall_purchase_cancelled", { plan: selectedPlan });
+        askCancelReason(selectedPlan);
       } else {
         posthog.capture("paywall_purchase_failed", { plan: selectedPlan });
         Alert.alert(
@@ -207,12 +256,7 @@ export function PaywallScreen(props: OnboardingScreenProps) {
       <View style={[styles.middle, { gap: smallScreen ? 24 : 40 }]}>
         <Animated.View style={[styles.photoRise, photoStyle]}>
           <GlassCard glows={PHOTO_GLOWS} maxWidth={PHOTO_CARD_WIDTH}>
-            <View
-              style={[
-                styles.photoFrame,
-                { height: smallScreen ? SMALL_PHOTO_HEIGHT : PHOTO_HEIGHT },
-              ]}
-            >
+            <View style={styles.photoFrame}>
               <Image
                 accessibilityIgnoresInvertColors
                 resizeMode="cover"
@@ -288,6 +332,12 @@ export function PaywallScreen(props: OnboardingScreenProps) {
           </Text>
         </Text>
       </Animated.View>
+
+      <CancelReasonSheet
+        onSelect={answerCancelReason}
+        onSkip={skipCancelReason}
+        visible={cancelledPlan !== null}
+      />
     </View>
   );
 }
@@ -359,9 +409,11 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   fairUseLink: { textDecorationLine: "underline" },
-  footer: { gap: spacing.sm },
+  // The same space here and above the photo keeps both off their neighbours on
+  // small screens.
+  footer: { gap: spacing.sm, paddingTop: spacing.xl },
   header: { alignItems: "flex-end", height: 44 },
-  middle: { flex: 1, justifyContent: "center" },
+  middle: { flex: 1, justifyContent: "center", paddingTop: spacing.xl },
   moreButton: { right: -10, top: 0 },
   page: {
     flex: 1,
@@ -372,10 +424,13 @@ const styles = StyleSheet.create({
   photo: { height: "100%", width: "100%" },
   photoFrame: {
     borderRadius: 16.85,
+    flexShrink: 1,
+    height: PHOTO_HEIGHT,
+    minHeight: MIN_PHOTO_HEIGHT,
     overflow: "hidden",
     width: "100%",
   },
-  photoRise: { width: "100%" },
+  photoRise: { flexShrink: 1, width: "100%" },
   plan: {
     alignItems: "center",
     backgroundColor: colors.neutral800,

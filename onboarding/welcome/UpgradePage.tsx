@@ -574,7 +574,7 @@ function CardsStep({
                 <View style={styles.chatReply}>
                   <GlowEllipse
                     blur={21.1227}
-                    fill={colors.indigo700}
+                    fill={colors.blue500}
                     rx={133.496 / 2}
                     ry={49.005 / 2}
                     style={{

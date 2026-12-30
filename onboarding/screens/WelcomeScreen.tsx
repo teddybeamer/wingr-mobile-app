@@ -12,6 +12,7 @@ import { posthog } from "../../lib/posthog";
 import { colors } from "../../theme";
 import type { OnboardingScreenProps } from "../types/onboarding";
 import { flowFor, wrapUpMessages } from "../welcome/flows";
+import { GamePage } from "../welcome/GamePage";
 import { haptics } from "../welcome/haptics";
 import { MessagesPage } from "../welcome/MessagesPage";
 import { MovePage } from "../welcome/MovePage";
@@ -19,18 +20,17 @@ import { QuestionPage } from "../welcome/QuestionPage";
 import {
   AGE_QUESTION,
   CHANGE_QUESTION,
-  STRUGGLE_QUESTION,
+  LOSE_QUESTION,
 } from "../welcome/questions";
-import { ResultPage } from "../welcome/ResultPage";
 import { SituationPage } from "../welcome/SituationPage";
 import { UpgradePage } from "../welcome/UpgradePage";
 
 // The welcome: full-height pages stacked vertically. The user moves down
 // through them: "Let’s cook" scrolls to WiNGR's messages, "Sounds Good" to
-// three questions (age, struggle, what would change; Figma WelcomeScreen3-5).
-// The struggle picks the flow (see flows.ts): WiNGR recalls the situation (a),
-// "What’s your move?" on Emma's chat or story (b), the result (c), and WiNGR's
-// personal wrap-up (d), which then hands over to the next onboarding step
+// three questions (age, where he loses them, what would change; Figma
+// WelcomeScreen3-5). Where he loses them picks the flow (see flows.ts): WiNGR recalls the situation (a), "What’s your move?" on Emma's chat
+// or story (b), how it goes and WiNGR's rescue (c), and WiNGR's personal wrap-up
+// (d), which then hands over to the next onboarding step
 // (testimonials). Each page plays its animation once it has landed.
 
 const PAGE = {
@@ -44,7 +44,19 @@ const PAGE = {
   result: 7,
   wrapUp: 8,
 } as const;
-const PAGE_COUNT = 9;
+// What onboarding_page_viewed calls each page, in PAGE order.
+const PAGE_IDS = [
+  "upgrade",
+  "situation",
+  "age",
+  "struggle",
+  "change",
+  "recall",
+  "move",
+  "result",
+  "wrap-up",
+];
+const PAGE_COUNT = PAGE_IDS.length;
 // How long the scroll to each page takes.
 const SCROLL_MS = [0, 650, 520, 420, 420, 520, 520, 520, 520];
 // Time to read WiNGR's last message before the page moves on.
@@ -89,6 +101,11 @@ export function WelcomeScreen({ onNext }: OnboardingScreenProps) {
     [],
   );
 
+  // How far users get: the whole welcome is one onboarding step.
+  useEffect(() => {
+    posthog.capture("onboarding_page_viewed", { page_id: PAGE_IDS[page] });
+  }, [page]);
+
   const handleLayout = ({ nativeEvent }: LayoutChangeEvent) => {
     const next = nativeEvent.layout.height;
     if (Math.abs(next - height) < 0.5) return;
@@ -128,6 +145,11 @@ export function WelcomeScreen({ onNext }: OnboardingScreenProps) {
 
   const handleSend = (index: number) => {
     setMoveIndex(index);
+    posthog.capture("onboarding_game_move", {
+      move_id: flow.moves[index].id,
+      onboarding_flow: flow.kind,
+      outcome: flow.moves[index].outcome,
+    });
     scrollTo(PAGE.result);
   };
 
@@ -186,7 +208,7 @@ export function WelcomeScreen({ onNext }: OnboardingScreenProps) {
                 setStruggle(choice);
                 scrollTo(PAGE.change);
               }}
-              question={STRUGGLE_QUESTION}
+              question={LOSE_QUESTION}
             />,
           )}
           {renderPage(
@@ -230,7 +252,7 @@ export function WelcomeScreen({ onNext }: OnboardingScreenProps) {
           )}
           {renderPage(
             PAGE.result,
-            <ResultPage
+            <GamePage
               active={landed === PAGE.result}
               flow={flow}
               instant={instant}

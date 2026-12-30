@@ -1,22 +1,31 @@
-// The two flows after the welcome questions (Figma "onboarding dec 28"). The
-// struggle picked on WelcomeScreen4 decides which one the user gets:
-// - "chat" (a → b → c): the reply simulator, Emma's chat.
+// The two flows after the welcome questions (Figma "onboarding dec 28"). Where he
+// usually loses them (LOSE_QUESTION) decides which one he gets, see flowFor:
+// - "chat" (a → b → c): Emma has replied.
 // - "story" (a1 → b2 → b3/b4): opening on Emma's story.
-// Both end on the same wrap-up (d), whose 2nd and 3rd WiNGR messages speak to
-// the struggle and to what the user said better texting would change.
+// He can lose: two of the three replies get him left on read. Either way he then
+// screenshots the chat, WiNGR writes one line, he sends it and Emma opens up
+// (GamePage). Both end on the same wrap-up (d), whose 2nd and 3rd messages speak
+// to where he loses them and to what better texting would change.
 //
-// All copy lives here; the pages only render it.
+// All copy lives here; the pages only render it. Nothing calls the AI.
 
 export type FlowKind = "chat" | "story";
 
 export type Move = {
+  // Sent to PostHog (move_id), so a short code, never the text.
+  id: string;
   // The reply the user can pick (and then sends).
   text: string;
-  // Emma's answer to it.
-  answer: string;
-  // WiNGR's feedback: a short first line, then why it worked.
-  feedback: string;
+  // Emma's answer to it; null when she only reads it.
+  answer: string | null;
+  outcome: "seen" | "replied";
+  // WiNGR on why it died or worked.
+  verdict: string;
 };
+
+// WiNGR's line, Emma's answer to it, and why it worked: a short first line, then
+// the reason.
+export type Rescue = { answer: string; feedback: string; reply: string };
 
 export type Flow = {
   kind: FlowKind;
@@ -25,6 +34,8 @@ export type Flow = {
   // b / b2: what Emma sent (chat) or posted (story caption).
   opener: string;
   moves: Move[];
+  // By how the user's own move went.
+  rescues: Record<Move["outcome"], Rescue>;
 };
 
 const RECALL_FIRST = "remember the situation I talked about earlier?";
@@ -37,24 +48,41 @@ export const FLOWS: Record<FlowKind, Flow> = {
     opener: "you give off player vibes",
     moves: [
       {
-        text: "nah i just know when i like someone",
+        id: "why",
+        text: "why would you say that?",
+        answer: null,
+        outcome: "seen",
+        verdict: "bro... she was teasing. you took it to court",
+      },
+      {
+        id: "mom",
+        text: "damn my mom would be devastated",
+        answer: "hahaha stop 😭",
+        outcome: "replied",
+        verdict: "she’s laughing. keep going.",
+      },
+      {
+        id: "other-guys",
+        text: "i’m not like other guys",
+        answer: "that’s what they all say",
+        outcome: "seen",
+        verdict: "nah bro... that’s exactly what a player would say",
+      },
+    ],
+    rescues: {
+      replied: {
+        reply: "for real though, i just know when i like someone",
         answer: "okay that’s actually kinda sweet",
         feedback:
           "Smooth. You made it personal.\nBeing genuine and direct shows interest without trying too hard.",
       },
-      {
-        text: "damn my mom would be devastated",
-        answer: "hahaha stop 😭",
+      seen: {
+        reply: "only at uno. my grandma still won’t talk to me",
+        answer: "hahaha what did you do to her 😭",
         feedback:
-          "Nice. You flipped the vibe.\nA little self-aware humor turns skepticism into playful banter.",
+          "Look at you. She’s hooked.\nYou laughed off the player thing, and now she’s the one asking questions.",
       },
-      {
-        text: "guess you’ll have to get to know me then",
-        answer: "haha maybe i will",
-        feedback:
-          "Look at you. She’s curious.\nYou stayed confident and gave her an opening to get closer.",
-      },
-    ],
+    },
   },
   story: {
     kind: "story",
@@ -62,34 +90,54 @@ export const FLOWS: Record<FlowKind, Flow> = {
     opener: "Finally tried the new place",
     moves: [
       {
-        text: "was it any good?",
-        answer: "yesss actually really good!",
-        feedback:
-          "Nice, you’re in.\nYou got a reply, now a little teasing could turn small talk into flirting.",
+        id: "emoji",
+        text: "😍",
+        answer: null,
+        outcome: "seen",
+        verdict: "she got 40 of those today.",
       },
       {
+        id: "any-good",
+        text: "was it any good?",
+        answer: "yesss actually really good!",
+        outcome: "seen",
+        verdict: "nice question. dead end.",
+      },
+      {
+        id: "first-date",
         text: "is it first date material or are we going somewhere else?",
         answer: "hahaha already planning our first date?",
+        outcome: "replied",
+        verdict: "she said date first. don’t blow it.",
+      },
+    ],
+    rescues: {
+      replied: {
+        reply: "planning? i already picked dessert",
+        answer: "hahaha ok where are we going?",
         feedback:
           "Smooth. She’s playing along.\nA little confidence and playful flirting give her something to build on.",
       },
-      {
-        text: "cute. now we just need a spot for dessert",
+      seen: {
+        reply: "cute. now we just need a spot for dessert",
         answer: "we? already planning our first date? 👀",
         feedback:
           "See what you did there?\nYou turned small talk into flirting by playfully suggesting a date. Now she’s playing along.",
       },
-    ],
+    },
   },
 };
 
-// Struggles (WelcomeScreen4) that open on her story; the rest get the chat.
-const STORY_STRUGGLES = new Set(["starting", "flirting", "dates"]);
+// Where he loses them -> the situation he gets to play.
+const FLOW_BY_ANSWER: Record<string, FlowKind> = {
+  dates: "story",
+  "keeping-alive": "chat",
+  overthinking: "chat",
+  starting: "story",
+};
 
 export function flowFor(struggleId: string | null): Flow {
-  return struggleId !== null && STORY_STRUGGLES.has(struggleId)
-    ? FLOWS.story
-    : FLOWS.chat;
+  return FLOWS[(struggleId && FLOW_BY_ANSWER[struggleId]) || "chat"];
 }
 
 // d: WiNGR's wrap-up. The 2nd message calms or motivates about the struggle,
@@ -99,7 +147,6 @@ const WRAP_UP_FIRST = "see how easy that was?";
 const STRUGGLE_LINES: Record<string, string> = {
   starting: "the first message is the scariest part. you just nailed it.",
   "keeping-alive": "no more chats dying after three messages.",
-  flirting: "flirting isn’t a talent you’re born with. you just did it.",
   overthinking: "no more overthinking every reply. you’ve got this.",
   dates: "small talk to date talk in one message. you can do this.",
 };

@@ -335,6 +335,143 @@ function BurstParticle({
   );
 }
 
+// --- Celebration -------------------------------------------------------------
+
+// How long the celebration takes; the next beat should wait about this long.
+export const CELEBRATION_MS = 1300;
+const FLAME_COUNT = 16;
+const FLAME_MS = 1050;
+
+type Flame = {
+  delay: number;
+  dx: number;
+  dy: number;
+  // Where it starts, as fractions of the box (0 to 1).
+  fromX: number;
+  fromY: number;
+  rotate: number;
+  size: number;
+};
+
+// Flames start along the top and bottom edges of the bubble (and a few at its
+// right end) and burst outwards, drifting up like fire. They stay close: the
+// phone card clips anything that flies past its sides.
+function makeFlames(): Flame[] {
+  const r = () => Math.random();
+  return Array.from({ length: FLAME_COUNT }, (_, index) => {
+    const wave = index < FLAME_COUNT / 2 ? 0 : 1;
+    const edge = index % 4;
+    // Skip the avatar on the left: the bubble starts about a fifth in.
+    const along = 0.22 + r() * 0.76;
+    const base =
+      edge === 0 || edge === 2
+        ? { fromX: along, fromY: 0, dx: (r() - 0.5) * 24, dy: -(26 + r() * 34) }
+        : edge === 1
+          ? { fromX: along, fromY: 1, dx: (r() - 0.5) * 24, dy: 14 + r() * 18 }
+          : { fromX: 0.96, fromY: r(), dx: 6 + r() * 10, dy: -(10 + r() * 24) };
+    return {
+      ...base,
+      delay: wave * 230 + r() * 120,
+      rotate: (r() - 0.5) * 50,
+      size: 14 + r() * 10,
+    };
+  });
+}
+
+// Fire emojis burst out around a message in two waves, with a run of haptics
+// that dies down, to celebrate a good reply. Lay it over the message.
+export function FireCelebration({ play }: { play: boolean }) {
+  const [flames] = useState(makeFlames);
+  const [size, setSize] = useState<{ height: number; width: number } | null>(
+    null,
+  );
+  const at = useTimers();
+
+  useEffect(() => {
+    if (!play) return;
+    haptics.success();
+    at(140, haptics.heavy);
+    at(300, haptics.medium);
+    at(470, haptics.rigid);
+    at(640, haptics.light);
+    at(820, haptics.tick);
+  }, [play]);
+
+  return (
+    <View
+      onLayout={({ nativeEvent }) =>
+        setSize({
+          height: nativeEvent.layout.height,
+          width: nativeEvent.layout.width,
+        })
+      }
+      pointerEvents="none"
+      style={styles.celebration}
+    >
+      {play && size
+        ? flames.map((flame, index) => (
+            <FlameParticle
+              flame={flame}
+              key={index}
+              x={flame.fromX * size.width}
+              y={flame.fromY * size.height}
+            />
+          ))
+        : null}
+    </View>
+  );
+}
+
+function FlameParticle({
+  flame,
+  x,
+  y,
+}: {
+  flame: Flame;
+  x: number;
+  y: number;
+}) {
+  const t = useSharedValue(0);
+  useEffect(() => {
+    t.value = withDelay(
+      flame.delay,
+      withTiming(1, { duration: FLAME_MS, easing: Easing.linear }),
+    );
+    return () => cancelAnimation(t);
+  }, []);
+  const half = flame.size / 2;
+  const style = useAnimatedStyle(() => {
+    const time = t.value;
+    const out = 1 - (1 - time) * (1 - time) * (1 - time);
+    return {
+      opacity:
+        time <= 0
+          ? 0
+          : time < 0.1
+            ? time / 0.1
+            : 1 - Math.max(0, time - 0.45) / 0.55,
+      transform: [
+        { translateX: x - half + flame.dx * out },
+        // Fire rises: a little extra lift as it fades.
+        { translateY: y - half + flame.dy * out - 10 * time * time },
+        { rotate: `${flame.rotate * out}deg` },
+      ],
+    };
+  });
+  return (
+    <Animated.Text
+      maxFontSizeMultiplier={1}
+      style={[
+        styles.flame,
+        { fontSize: flame.size, lineHeight: flame.size * 1.25 },
+        style,
+      ]}
+    >
+      🔥
+    </Animated.Text>
+  );
+}
+
 // --- "Let's cook" --------------------------------------------------------------
 
 const SHINE_EVERY_MS = 2800;
@@ -634,6 +771,14 @@ const styles = StyleSheet.create({
     top: 0,
   },
   particle: { position: "absolute", textAlign: "center" },
+  celebration: {
+    bottom: 0,
+    left: 0,
+    position: "absolute",
+    right: 0,
+    top: 0,
+  },
+  flame: { left: 0, position: "absolute", textAlign: "center", top: 0 },
   scanLine: { left: 0, position: "absolute", top: SCAN_TRAIL - 1 },
   shine: {
     bottom: 0,

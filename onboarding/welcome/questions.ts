@@ -20,18 +20,17 @@ export const AGE_QUESTION: Question = {
   ],
 };
 
-export const STRUGGLE_QUESTION: Question = {
+export const LOSE_QUESTION: Question = {
   title: [
-    { text: "What’s your biggest" },
-    { gradientFrom: 0, text: "struggle?" },
+    { text: "Where do you usually" },
+    { gradientFrom: 0, text: "lose them?" },
   ],
   subtitle: "No judgement. we’ve all been there.",
   choices: [
-    { id: "starting", label: "Starting the conversation" },
-    { id: "keeping-alive", label: "Keeping the chat alive" },
-    { id: "flirting", label: "Knowing how to flirt" },
-    { id: "overthinking", label: "Overthinking every reply" },
-    { id: "dates", label: "Turning chats into dates" },
+    { id: "starting", label: "The first message" },
+    { id: "keeping-alive", label: "The chat goes dry" },
+    { id: "overthinking", label: "I overthink everything" },
+    { id: "dates", label: "It never becomes a date" },
   ],
 };
 

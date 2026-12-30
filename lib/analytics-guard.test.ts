@@ -6,7 +6,7 @@ import { ANALYTICS_EVENTS, sanitizeAnalyticsEvent } from "./analytics-guard";
 import {
   AGE_QUESTION,
   CHANGE_QUESTION,
-  STRUGGLE_QUESTION,
+  LOSE_QUESTION,
 } from "../onboarding/welcome/questions";
 
 test("WiNGR's own events keep their codes and numbers", () => {
@@ -88,7 +88,7 @@ test("onboarding, picker and consent events keep only their codes", () => {
 
 test("the welcome answers are sent as ids, never as label text", () => {
   // Every answer id of the welcome questions passes the guard as it is.
-  for (const question of [AGE_QUESTION, STRUGGLE_QUESTION, CHANGE_QUESTION]) {
+  for (const question of [AGE_QUESTION, LOSE_QUESTION, CHANGE_QUESTION]) {
     for (const choice of question.choices) {
       assert.deepEqual(
         sanitizeAnalyticsEvent({
