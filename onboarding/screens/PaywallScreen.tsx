@@ -145,31 +145,31 @@ export function PaywallScreen(props: OnboardingScreenProps) {
     setCancelledPlan(null);
   };
 
-  useEffect(() => {
-    let mounted = true;
-
-    void getRevenueCatOfferings()
-      .then((offerings) => {
-        if (!mounted) return;
-        setOffering(offerings.current);
-        const reason = missingPricesReason(offerings.current);
-        if (reason) posthog.capture("paywall_prices_unavailable", { reason });
-      })
-      .catch(() => {
-        if (!mounted) return;
-        setOffering(null);
-        posthog.capture("paywall_prices_unavailable", {
-          reason: "request_failed",
-        });
-      })
-      .finally(() => {
-        if (mounted) {
-          setOfferingsLoading(false);
-        }
+  const mounted = useRef(true);
+  const loadOfferings = async () => {
+    setOfferingsLoading(true);
+    try {
+      const { current } = await getRevenueCatOfferings();
+      if (!mounted.current) return;
+      setOffering(current);
+      const reason = missingPricesReason(current);
+      if (reason) posthog.capture("paywall_prices_unavailable", { reason });
+    } catch {
+      if (!mounted.current) return;
+      setOffering(null);
+      posthog.capture("paywall_prices_unavailable", {
+        reason: "request_failed",
       });
+    } finally {
+      if (mounted.current) setOfferingsLoading(false);
+    }
+  };
 
+  useEffect(() => {
+    mounted.current = true;
+    void loadOfferings();
     return () => {
-      mounted = false;
+      mounted.current = false;
     };
   }, []);
 
@@ -237,7 +237,9 @@ export function PaywallScreen(props: OnboardingScreenProps) {
     setSelectedPlan(plan);
     posthog.capture("paywall_plan_selected", { plan });
   };
-  const ctaDisabled = offeringsLoading || !selectedPackage || busy;
+  // Without a price there is nothing to buy: the button loads the prices again.
+  const pricesMissing = !offeringsLoading && !selectedPackage;
+  const ctaDisabled = offeringsLoading || busy;
 
   return (
     <View style={styles.page}>
@@ -317,8 +319,10 @@ export function PaywallScreen(props: OnboardingScreenProps) {
       >
         <ActionButton
           disabled={ctaDisabled}
-          label="Unlock WiNGR Unlimited"
-          onPress={() => void handlePurchase()}
+          label={pricesMissing ? "Try Again" : "Unlock WiNGR Unlimited"}
+          onPress={() =>
+            void (pricesMissing ? loadOfferings() : handlePurchase())
+          }
           size="large"
           trailing={
             action === "purchasing" ? (

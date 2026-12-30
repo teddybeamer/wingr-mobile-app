@@ -315,7 +315,7 @@ export function HomeMoreSheet({
         </View>
 
         <Pressable
-          accessibilityHint="Shares anonymous usage data with WiNGR, never your screenshots or messages"
+          accessibilityHint="Shares usage data with WiNGR, never your screenshots or messages"
           accessibilityLabel="Share Usage Data"
           accessibilityRole="switch"
           accessibilityState={{ checked: shareUsageData }}
