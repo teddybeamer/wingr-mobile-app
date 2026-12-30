@@ -139,6 +139,8 @@ async function series(key: string, image: string, tone: Tone) {
           {
             screenshot,
             selectedTone: tone,
+            // As for a user who is 18 or over.
+            adult: true,
             ...(previous.length ? { previousWingrSuggestions: previous } : {}),
           },
           key,
@@ -152,6 +154,8 @@ async function series(key: string, image: string, tone: Tone) {
             kind: previous.length ? "another" : "starters",
             screenshot,
             selectedTone: tone,
+            // As for a user who is 18 or over.
+            adult: true,
             ...(previous.length ? { previousOpeners: previous } : {}),
           },
           key,

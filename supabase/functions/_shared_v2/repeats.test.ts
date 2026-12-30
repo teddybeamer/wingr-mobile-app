@@ -3,10 +3,11 @@ import test from "node:test";
 import { openerCall, requestOpeners } from "./analyze-opener.ts";
 import {
   ConversationError,
+  parseConversationRequest,
   REPLY_TONES,
   type ConversationRequest,
 } from "./conversation.ts";
-import type { OpenerRequest } from "./opener.ts";
+import { parseOpenerRequest, type OpenerRequest } from "./opener.ts";
 import {
   OPENER_SYSTEM_PROMPT,
   openerSystemPrompt,
@@ -20,7 +21,7 @@ import {
 import { FOLLOW_UP_SYSTEM_PROMPT, REPLIES_SYSTEM_PROMPT } from "./prompting.ts";
 import { isRepeat, NEW_ANGLE_RULE, NEW_ANGLE_TEMPERATURE } from "./repeats.ts";
 import { result } from "./test-fixtures.ts";
-import { toneInstruction } from "./tones.ts";
+import { ADULT_HEADER, saysAdult, toneInstruction } from "./tones.ts";
 
 const EARLIER = "Hvilket kortspil skal jeg slå dig i først?";
 const OTHER = "Kun hvis taberen bager surdejsbrød";
@@ -242,7 +243,7 @@ test("the tones are what the owner decided", () => {
   );
   assert.match(
     toneInstruction("direct"),
-    /always makes it clear that ME is interested in THEM.*seeing each other is one way to do that, not the default.*Prefer a statement over a question/,
+    /always makes it clear that ME is interested in THEM.*Prefer a statement over a question/,
   );
   for (const tone of REPLY_TONES)
     assert.match(
@@ -252,11 +253,59 @@ test("the tones are what the owner decided", () => {
   // No example texts: the model copies them, also into other chats.
   assert.match(
     toneInstruction("direct"),
-    /one concrete detail, then what it does to ME or where ME fits in/,
+    /one concrete detail, then what it does to ME/,
   );
   for (const tone of REPLY_TONES)
     assert.doesNotMatch(toneInstruction(tone), /["“”]/);
-  const picture = /remark about the picture alone is not direct.*light hint/;
-  assert.match(openerSystemPrompt("direct"), picture);
-  assert.doesNotMatch(openerSystemPrompt("casualSmallTalk"), picture);
+  const picture = /remark about the picture alone is not direct/;
+  assert.match(openerSystemPrompt({ selectedTone: "direct" }), picture);
+  assert.doesNotMatch(
+    openerSystemPrompt({ selectedTone: "casualSmallTalk" }),
+    picture,
+  );
+});
+
+test("only Bold for a user who said 18 or over may lead toward meeting", () => {
+  const leads = /seeing each other is one more way for direct/;
+  const never = /Never be the one to bring up ME and THEM meeting/;
+  const hint = /light hint that ME would like to be there too/;
+  for (const adult of [true, false, undefined])
+    for (const selectedTone of REPLY_TONES) {
+      const bold = adult === true && selectedTone === "direct";
+      const opener = openerSystemPrompt({ adult, selectedTone });
+      const reply = systemPrompt(
+        buildOpenRouterRequest({
+          adult,
+          screenshot: image,
+          selectedTone,
+        }) as Body,
+      );
+      for (const prompt of [opener, reply]) {
+        assert.equal(leads.test(prompt), bold, `${selectedTone} ${adult}`);
+        assert.equal(never.test(prompt), adult !== true);
+      }
+      assert.equal(hint.test(opener), bold);
+    }
+});
+
+test("the header says 18 or over only with exactly 1; the app's body cannot", () => {
+  const request = (value?: string) =>
+    new Request("http://localhost", {
+      headers: value === undefined ? {} : { [ADULT_HEADER]: value },
+    });
+  assert.equal(saysAdult(request("1")), true);
+  for (const value of [undefined, "", "0", "true", "13-17"])
+    assert.equal(saysAdult(request(value)), false, String(value));
+  const parsed = [
+    parseConversationRequest({
+      screenshot: image,
+      selectedTone: "direct",
+    }),
+    parseOpenerRequest({
+      kind: "starters",
+      screenshot: image,
+      selectedTone: "direct",
+    }),
+  ];
+  for (const value of parsed) assert.ok(!("adult" in value));
 });

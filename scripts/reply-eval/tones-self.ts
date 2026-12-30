@@ -78,6 +78,8 @@ async function series(key: string, image: string, tone: Tone) {
           {
             screenshot,
             selectedTone: tone,
+            // As for a user who is 18 or over.
+            adult: true,
             ...(previous.length ? { previousWingrSuggestions: previous } : {}),
           },
           key,
@@ -91,6 +93,8 @@ async function series(key: string, image: string, tone: Tone) {
             kind: previous.length ? "another" : "starters",
             screenshot,
             selectedTone: tone,
+            // As for a user who is 18 or over.
+            adult: true,
             ...(previous.length ? { previousOpeners: previous } : {}),
           },
           key,
@@ -119,7 +123,9 @@ async function generate() {
     TONES.map((tone) => ({ image, tone })),
   );
   const count = jobs.length * ROUNDS;
-  console.log(`${count} svar, kun DeepSeek, cirka $${(count * 0.002).toFixed(2)}.`);
+  console.log(
+    `${count} svar, kun DeepSeek, cirka $${(count * 0.002).toFixed(2)}.`,
+  );
   const lines: Line[] = [];
   const outOfMoney = () =>
     lines.some((line) => /^provider 40[123]/.test(line.error ?? ""));
@@ -129,7 +135,9 @@ async function generate() {
   };
   await work(jobs[0]);
   if (lines.every((line) => /^provider/.test(line.error ?? "")))
-    throw new Error(`Stopped: OpenRouter afviste det første kald (${lines[0].error}).`);
+    throw new Error(
+      `Stopped: OpenRouter afviste det første kald (${lines[0].error}).`,
+    );
   let next = 1;
   await Promise.all(
     Array.from({ length: PARALLEL }, async () => {
@@ -192,8 +200,14 @@ function score() {
       return [
         NAMES[tone],
         {
-          "gættet rigtigt": share(judged, (line) => guessOf.get(line)!.tone === tone),
-          "lægger op til at ses": share(judged, (line) => guessOf.get(line)!.meeting),
+          "gættet rigtigt": share(
+            judged,
+            (line) => guessOf.get(line)!.tone === tone,
+          ),
+          "lægger op til at ses": share(
+            judged,
+            (line) => guessOf.get(line)!.meeting,
+          ),
           "med spørgsmål": share(texts, (line) => line.text!.includes("?")),
           gentagelser: share(texts, (line) => Boolean(line.repeat)),
           "ord (snit)": (
@@ -216,7 +230,9 @@ function score() {
     for (const line of lines)
       if (line.tone === tone && guessOf.has(line))
         counts[NAMES[guessOf.get(line)!.tone]] += 1;
-    console.log(`${NAMES[tone].padEnd(8)} gættet som: ${JSON.stringify(counts)}`);
+    console.log(
+      `${NAMES[tone].padEnd(8)} gættet som: ${JSON.stringify(counts)}`,
+    );
   }
   const text = [...CHATS, ...PICTURES]
     .map((image) =>

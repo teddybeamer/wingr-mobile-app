@@ -11,6 +11,7 @@ import {
   profileScreenshot,
   starterOpeners,
 } from "./opener-fixtures.ts";
+import { ADULT_HEADER } from "./tones.ts";
 import type { GenerationLease, SettlementOutcome } from "./usage-limit.ts";
 
 const USER_ID = "00000000-0000-4000-8000-000000000001";
@@ -263,4 +264,19 @@ test("every request writes one outcome line tagged as Start Conversation, with n
   const serialized = JSON.stringify(line);
   for (const secret of [USER_ID, "signed-user-token", "iVBORw0KGgo"])
     assert.ok(!serialized.includes(secret));
+});
+
+test("the 18-or-over header reaches the prompt, and without it Bold never leads toward meeting", async () => {
+  for (const adult of [true, false]) {
+    const run = setup(usable(anotherOpener));
+    const request = post(anotherBody);
+    if (adult) request.headers.set(ADULT_HEADER, "1");
+    const response = await handleOpenerRequest(request, "key", run.options);
+    assert.equal(response.status, 200);
+    const [body] = run.sent as { messages: { content: string }[] }[];
+    assert.equal(
+      body.messages[0].content.includes("one more way for direct"),
+      adult,
+    );
+  }
 });

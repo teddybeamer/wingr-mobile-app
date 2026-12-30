@@ -19,7 +19,7 @@ import {
   SYSTEM_PROMPT,
 } from "./prompting.ts";
 import { isRepeat, NEW_ANGLE_RULE, NEW_ANGLE_TEMPERATURE } from "./repeats.ts";
-import { toneInstruction } from "./tones.ts";
+import { type AgeAware, toneInstruction } from "./tones.ts";
 import { LEGACY_AI_CONSENT_VERSION } from "../_shared/ai-consent.ts";
 
 // The AI configuration for every feature: DeepSeek V4.1 Flash served by Mistral
@@ -137,7 +137,7 @@ export function buildStructuredRequest<T>(
 // 1.0 (Gemini) keeps exactly the prompt and schema it had. Both return the same
 // result, and every reply loses stray leading characters before it is checked.
 function conversationCall(
-  request: ConversationRequest,
+  request: AgeAware<ConversationRequest>,
   configuration: AiConfiguration = AI_CONFIGURATION,
 ): StructuredCall<ProviderConversationResult> {
   const legacy = configuration === LEGACY_AI_CONFIGURATION;
@@ -152,13 +152,13 @@ function conversationCall(
     schemaName: "wingr_conversation",
     systemPrompt: legacy
       ? SYSTEM_PROMPT
-      : `${REPLIES_SYSTEM_PROMPT}\n${toneInstruction(request.selectedTone)}`,
+      : `${REPLIES_SYSTEM_PROMPT}\n${toneInstruction(request.selectedTone, request.adult)}`,
     userText: buildConversationPrompt(request),
   };
 }
 
 export function buildOpenRouterRequest(
-  request: ConversationRequest,
+  request: AgeAware<ConversationRequest>,
   configuration: AiConfiguration = AI_CONFIGURATION,
 ) {
   return buildStructuredRequest(
@@ -234,7 +234,7 @@ export const SECOND_ANSWER_TIMEOUT_MS = 8_000;
 const REMATCH = /\b(?:re-?match|revanche|omkamp)/i;
 
 function followUpCall(
-  request: ConversationRequest,
+  request: AgeAware<ConversationRequest>,
 ): StructuredCall<ProviderConversationResult> {
   return {
     contract: AI_OUTPUT_CONTRACT,
@@ -242,7 +242,7 @@ function followUpCall(
     parse: parseFollowUpResult,
     schema: followUpSchema,
     schemaName: "wingr_follow_up",
-    systemPrompt: `${FOLLOW_UP_SYSTEM_PROMPT}\n${toneInstruction(request.selectedTone)}`,
+    systemPrompt: `${FOLLOW_UP_SYSTEM_PROMPT}\n${toneInstruction(request.selectedTone, request.adult)}`,
     userText: buildConversationPrompt(request),
   };
 }
@@ -262,7 +262,7 @@ export function newAngleCall<T>(call: StructuredCall<T>): StructuredCall<T> {
 //     prompt with NO_REMATCH_RULE.
 // null when the first answer is used as it is, which is nearly always.
 function secondCall(
-  request: ConversationRequest,
+  request: AgeAware<ConversationRequest>,
   { lastMessageFrom, result }: ConversationReading,
 ): StructuredCall<ProviderConversationResult> | null {
   if (!result.replyable || !result.vibeCheck) return null;
@@ -289,7 +289,7 @@ function secondCall(
 // valid, so it is used whenever another one fails or there is no time for it. All
 // share one time budget and one usage lease.
 export async function analyzeConversationScreenshot(
-  request: ConversationRequest,
+  request: AgeAware<ConversationRequest>,
   apiKey: string,
   options: StructuredCallOptions = {},
 ) {
@@ -303,7 +303,7 @@ export async function analyzeConversationScreenshot(
 }
 
 export async function improveReading(
-  request: ConversationRequest,
+  request: AgeAware<ConversationRequest>,
   reading: ConversationReading,
   apiKey: string,
   options: StructuredCallOptions = {},
@@ -327,7 +327,7 @@ export async function improveReading(
 }
 
 async function correctReading(
-  request: ConversationRequest,
+  request: AgeAware<ConversationRequest>,
   reading: ConversationReading,
   apiKey: string,
   options: StructuredCallOptions,
@@ -366,7 +366,7 @@ async function askAgain(
 // The retry does not dispatch again: the usage lease reserved before the first
 // request covers both, so a request is still charged at most once.
 export async function readConversation(
-  request: ConversationRequest,
+  request: AgeAware<ConversationRequest>,
   apiKey: string,
   options: StructuredCallOptions = {},
 ): Promise<ConversationReading> {

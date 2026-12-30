@@ -214,7 +214,7 @@ test("the provider request pins the same route and sends the profile prompt, sch
     allow_fallbacks: false,
     require_parameters: true,
   });
-  assert.equal(body.messages[0].content, openerSystemPrompt("playful"));
+  assert.equal(body.messages[0].content, openerSystemPrompt(request));
   assert.deepEqual(body.messages[1].content, [
     {
       type: "text",
@@ -252,15 +252,25 @@ test("the model sets language before the angle; it is removed before the app's J
     assert.equal(usableBranch.properties.language.type, "string");
     assert.equal(declinedBranch.properties.language.type, "null");
   }
-  const request = { kind: "starters" as const, selectedTone: "playful" as const };
+  const request = {
+    kind: "starters" as const,
+    selectedTone: "playful" as const,
+  };
   const answer = {
     usable: true,
     failureReason: null,
-    angle: { summary: "Hun elsker kortspil.", topics: ["Kortspil"], yourMove: "Udfordr hende." },
+    angle: {
+      summary: "Hun elsker kortspil.",
+      topics: ["Kortspil"],
+      yourMove: "Udfordr hende.",
+    },
     openers: [{ tone: "playful", text: "Hvilket kortspil taber du helst i?" }],
   };
   assert.deepEqual(
-    parseProviderOpenerResultWithLanguage({ ...answer, language: "Danish" }, request),
+    parseProviderOpenerResultWithLanguage(
+      { ...answer, language: "Danish" },
+      request,
+    ),
     parseProviderOpenerResult(answer, request),
   );
   for (const language of [undefined, null, "", 3])
@@ -270,13 +280,24 @@ test("the model sets language before the angle; it is removed before the app's J
         request,
       ),
     );
-  const declined = { usable: false, failureReason: "unreadable_image", angle: null, openers: [] };
+  const declined = {
+    usable: false,
+    failureReason: "unreadable_image",
+    angle: null,
+    openers: [],
+  };
   assert.equal(
-    parseProviderOpenerResultWithLanguage({ ...declined, language: null }, request).usable,
+    parseProviderOpenerResultWithLanguage(
+      { ...declined, language: null },
+      request,
+    ).usable,
     false,
   );
   assert.throws(() =>
-    parseProviderOpenerResultWithLanguage({ ...declined, language: "Danish" }, request),
+    parseProviderOpenerResultWithLanguage(
+      { ...declined, language: "Danish" },
+      request,
+    ),
   );
 });
 

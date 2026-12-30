@@ -8,6 +8,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 
+import { saveAgeRange } from "../../lib/age-group";
 import { posthog } from "../../lib/posthog";
 import { colors } from "../../theme";
 import type { OnboardingScreenProps } from "../types/onboarding";
@@ -194,6 +195,8 @@ export function WelcomeScreen({ onNext }: OnboardingScreenProps) {
               instant={instant}
               onContinue={(choice) => {
                 setAgeRange(choice);
+                // Without it the user simply counts as under 18.
+                saveAgeRange(choice).catch(() => {});
                 scrollTo(PAGE.struggle);
               }}
               question={AGE_QUESTION}

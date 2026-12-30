@@ -44,6 +44,7 @@ import {
   type StructuredCallOptions,
 } from "./openrouter.ts";
 import { isRepeat } from "./repeats.ts";
+import { type AgeAware, saysAdult } from "./tones.ts";
 import type {
   GenerationLease,
   SettlementOutcome,
@@ -64,7 +65,7 @@ export type OpenerHandlerOptions = Omit<
 };
 
 export function openerCall(
-  request: OpenerRequest,
+  request: AgeAware<OpenerRequest>,
 ): StructuredCall<ProviderOpenerResult> {
   return {
     contract: OPENER_OUTPUT_CONTRACT,
@@ -72,7 +73,7 @@ export function openerCall(
     parse: (value) => parseProviderOpenerResultWithLanguage(value, request),
     schema: openerSchemaWithLanguageFor(request.kind),
     schemaName: "wingr_profile_openers",
-    systemPrompt: openerSystemPrompt(request.selectedTone),
+    systemPrompt: openerSystemPrompt(request),
     userText: buildOpenerPrompt(request),
   };
 }
@@ -81,7 +82,7 @@ export function openerCall(
 // Both share one time budget and one usage lease, and the first answer is valid,
 // so it is used whenever the second fails or repeats too.
 export async function requestOpeners(
-  request: OpenerRequest,
+  request: AgeAware<OpenerRequest>,
   apiKey: string,
   options: StructuredCallOptions = {},
 ): Promise<ProviderOpenerResult> {
@@ -230,7 +231,10 @@ async function handleRequest(
 
   try {
     trace.stage = "body";
-    const input = parseOpenerRequest(await readJsonBody(request));
+    const input: AgeAware<OpenerRequest> = {
+      ...parseOpenerRequest(await readJsonBody(request)),
+      adult: saysAdult(request),
+    };
 
     trace.stage = "entitlement";
     const access = await checkProAccess(
