@@ -64,6 +64,7 @@ import {
   typography,
 } from "../../theme";
 import { pressHaptic, successHaptic, tapHaptic } from "../../lib/haptics";
+import { recordCopiedGeneration } from "../../lib/review-prompt";
 import { GlowEllipse } from "../GlowEllipse";
 import { WingrTypingBubble } from "../WingrTypingBubble";
 
@@ -805,6 +806,7 @@ export function RepliesContent({
       setCopiedReplyId(reply.id);
       setCopyAnimationVersion((version) => version + 1);
       posthog.capture(copyEvent, { flow: analyticsFlow, tone: reply.tone });
+      void recordCopiedGeneration(reply);
     }
   };
 
