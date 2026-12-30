@@ -420,6 +420,19 @@ function WingrApp({
     });
   }, [authenticatedUserId]);
 
+  // Dev only: "Go to Home" in the UI preview. Uses only setters and refs, so
+  // the closure from the first render stays correct.
+  useEffect(() => {
+    if (!devOnboarding || !authenticatedUserId) return;
+    return devOnboarding.onGoHome(() => {
+      devOnboardingActiveRef.current = false;
+      setIsPaywallMoreVisible(false);
+      landingRevealPlayedRef.current = true;
+      playLandingReveal(true);
+      setScreen("landing");
+    });
+  }, [authenticatedUserId]);
+
   if (!fontsLoaded) {
     return (
       <View style={styles.debugBootScreen}>
@@ -564,8 +577,9 @@ function WingrApp({
     if (shouldOfferOpenerInstead(result.error)) {
       // Nothing to reply to in the image (a profile, a story, a photo, a chat
       // without a message to answer): write an opener for it instead.
+      // The loading screen stays as it is, so its typing carries on instead
+      // of starting over.
       opener.adoptScreenshot(selectedScreenshotUri);
-      setScreen("startAnalyzing");
       const openerResult = await opener.generateStarters({
         source: "replies_fallback",
       });
@@ -803,7 +817,7 @@ function WingrApp({
                   angle={opener.angle}
                   note={
                     openerFromReplies
-                      ? "Nothing to reply to here, so here’s an opener instead."
+                      ? "No conversation detected, so here’s an opener instead."
                       : undefined
                   }
                 />

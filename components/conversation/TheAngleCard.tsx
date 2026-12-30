@@ -1,4 +1,6 @@
-import { StyleSheet, Text, View } from "react-native";
+import { useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import Svg, { Path } from "react-native-svg";
 
 import { colors, typography } from "../../theme";
 import type { ProfileAngle } from "../../types/wingr";
@@ -41,7 +43,8 @@ const TOPIC_CHIP_VARIANTS = [
 
 // Start Conversation's read of the profile: what it says about them, the topics
 // worth picking up and how to open. Closed it shows one line of the summary.
-// note: a line above the card, e.g. why Get Replies shows an opener.
+// note: a small box above the card, e.g. why Get Replies shows an opener. Its X
+// hides it until the card is shown again.
 export function TheAngleCard({
   angle,
   defaultExpanded = false,
@@ -51,6 +54,7 @@ export function TheAngleCard({
   defaultExpanded?: boolean;
   note?: string;
 }) {
+  const [noteDismissed, setNoteDismissed] = useState(false);
   const card = (
     <ExpandableInsightCard
       accessibilityName="the angle"
@@ -92,10 +96,28 @@ export function TheAngleCard({
       </View>
     </ExpandableInsightCard>
   );
-  if (!note) return card;
+  if (!note || noteDismissed) return card;
   return (
     <View style={styles.withNote}>
-      <Text style={styles.note}>{note}</Text>
+      <View style={styles.noteBox}>
+        <Text style={styles.note}>{note}</Text>
+        <Pressable
+          accessibilityLabel="Dismiss note"
+          accessibilityRole="button"
+          hitSlop={12}
+          onPress={() => setNoteDismissed(true)}
+        >
+          <Svg height={16} viewBox="0 0 24 24" width={16}>
+            <Path
+              d="M6 6l12 12M18 6L6 18"
+              fill="none"
+              stroke={colors.neutral400}
+              strokeLinecap="round"
+              strokeWidth={2.5}
+            />
+          </Svg>
+        </Pressable>
+      </View>
       {card}
     </View>
   );
@@ -153,9 +175,20 @@ const styles = StyleSheet.create({
   },
   note: {
     ...typography.body,
-    color: colors.neutral400,
+    color: colors.neutral300,
+    flex: 1,
     lineHeight: 20,
-    textAlign: "center",
+  },
+  noteBox: {
+    alignItems: "center",
+    backgroundColor: colors.neutral900,
+    borderColor: colors.neutral800,
+    borderRadius: 12,
+    borderWidth: 1,
+    flexDirection: "row",
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
   },
   withNote: { gap: 12 },
 });

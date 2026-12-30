@@ -50,3 +50,19 @@ export function onRestartOnboarding(listener: Listener) {
     restartListeners.delete(listener);
   };
 }
+
+// "Go to Home": leaves onboarding for Home without finishing it, so Get Replies
+// and Openers can be tried straight away. The next launch still opens in
+// onboarding while "Open in onboarding" is on.
+const goHomeListeners = new Set<Listener>();
+
+export function goHome() {
+  goHomeListeners.forEach((listener) => listener());
+}
+
+export function onGoHome(listener: Listener) {
+  goHomeListeners.add(listener);
+  return () => {
+    goHomeListeners.delete(listener);
+  };
+}

@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ResponsiveOverrideProvider } from "../hooks/useResponsive";
 import { colors } from "../theme";
 import {
+  goHome,
   restartOnboarding,
   setOpenInOnboarding,
   shouldOpenInOnboarding,
@@ -107,6 +108,15 @@ export function DevPreviewLauncher() {
         </ScrollView>
       ) : (
         <ScrollView contentContainerStyle={styles.list}>
+          <Pressable
+            onPress={() => {
+              setOpen(false);
+              goHome();
+            }}
+            style={[styles.listItem, styles.devAction]}
+          >
+            <Text style={styles.listItemText}>⌂ Go to Home</Text>
+          </Pressable>
           <Pressable
             onPress={() => {
               setOpen(false);
