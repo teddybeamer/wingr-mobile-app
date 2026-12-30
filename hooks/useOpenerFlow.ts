@@ -128,15 +128,24 @@ export function useOpenerFlow() {
     try {
       const permission =
         await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!permission.granted)
+      if (!permission.granted) {
+        capture("photo_permission_denied", {
+          can_ask_again: permission.canAskAgain,
+          flow: "openers",
+        });
         throw new Error("Photo access is needed to choose a picture of them.");
+      }
+      capture("image_picker_opened", { flow: "openers" });
       const result = await ImagePicker.launchImageLibraryAsync({
         allowsEditing: false,
         mediaTypes: ["images"],
         quality: 1,
       });
       const uri = result.canceled ? null : result.assets[0]?.uri;
-      if (!uri) return null;
+      if (!uri) {
+        capture("image_picker_cancelled", { flow: "openers" });
+        return null;
+      }
       screenshotRef.current = uri;
       setSelectedScreenshotUri(uri);
       resetResults();
@@ -155,8 +164,19 @@ export function useOpenerFlow() {
     }
   };
 
-  // The first read: The Angle and one opener in the selected tone.
-  const generateStarters = async () => {
+  // Get Replies found nothing to reply to in the image: use it here without
+  // opening the photo library again.
+  const adoptScreenshot = (uri: string) => {
+    screenshotRef.current = uri;
+    setSelectedScreenshotUri(uri);
+    resetResults();
+  };
+
+  // The first read: The Angle and one opener in the selected tone. source
+  // "replies_fallback": the image came from Get Replies.
+  const generateStarters = async ({
+    source,
+  }: { source?: "replies_fallback" } = {}) => {
     const uri = screenshotRef.current;
     if (!uri || controllerRef.current) return "cancelled" as const;
     const id = ++requestIdRef.current;
@@ -170,6 +190,7 @@ export function useOpenerFlow() {
     const startedAt = Date.now();
     capture("opener_starters_started", {
       output_contract: OPENER_OUTPUT_CONTRACT,
+      ...(source ? { source } : {}),
     });
     try {
       const result = await requestStarters({
@@ -256,6 +277,7 @@ export function useOpenerFlow() {
   };
 
   return {
+    adoptScreenshot,
     angle,
     changeTone,
     clearError: () => setError(null),

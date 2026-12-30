@@ -55,6 +55,24 @@ test("turning it on opts in", async () => {
   assert.equal(await preference.isEnabled(), true);
 });
 
+test("every change is passed on after the choice is stored", async () => {
+  const { client } = fakeClient(false);
+  const seen: boolean[] = [];
+  const preference = createAnalyticsPreference({
+    ready: () => client.ready(),
+    get optedOut() {
+      return client.optedOut;
+    },
+    optIn: () => client.optIn(),
+    optOut: () => client.optOut(),
+    clearQueue: () => client.clearQueue(),
+    onChange: () => seen.push(client.optedOut),
+  });
+  await preference.setEnabled(false);
+  await preference.setEnabled(true);
+  assert.deepEqual(seen, [true, false]);
+});
+
 test("deleting the account keeps the analytics choice and resets every PostHog identifier", () => {
   const source = readFileSync("lib/account-local-state.ts", "utf8");
   assert.match(source, /posthog\.reset\(\[PostHogPersistedProperty\.OptedOut\]\)/);

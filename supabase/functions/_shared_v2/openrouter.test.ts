@@ -6,6 +6,7 @@ import {
   analyzeConversationScreenshot,
   buildOpenRouterRequest,
   LEGACY_AI_CONFIGURATION,
+  MIN_RETRY_MS,
   MODEL,
   PROVIDER,
 } from "./openrouter.ts";
@@ -14,14 +15,27 @@ import {
   LEGACY_AI_CONSENT_VERSION,
 } from "../_shared/ai-consent.ts";
 import { AI_OUTPUT_CONTRACT, ConversationError } from "./conversation.ts";
-import { input, providerResult, result } from "./test-fixtures.ts";
+import {
+  input,
+  orderedProviderResult,
+  providerResult,
+  result,
+} from "./test-fixtures.ts";
+import {
+  FOLLOW_UP_SYSTEM_PROMPT,
+  NO_REMATCH_RULE,
+  REPLIES_SYSTEM_PROMPT,
+  SYSTEM_PROMPT,
+} from "./prompting.ts";
+import { toneInstruction } from "./tones.ts";
 
 function completion(
-  content: unknown = JSON.stringify(providerResult),
+  content: unknown = JSON.stringify(orderedProviderResult),
   finish_reason = "stop",
 ) {
   return Response.json({ choices: [{ finish_reason, message: { content } }] });
 }
+const tone = toneInstruction(input.selectedTone);
 test("one multimodal request uses DeepSeek on Mistral only, with reasoning off and mandatory privacy", async () => {
   let calls = 0;
   const value = await analyzeConversationScreenshot(
@@ -138,34 +152,197 @@ test("prompt separates previous Wingr suggestions from screenshot context and as
   const initialPayload = JSON.parse(initialContent[0].text!);
   assert.equal(initialPayload.previousWingrSuggestions, undefined);
 });
-test("malformed, refused, truncated and schema-invalid completions terminate without retries", async () => {
-  for (const response of [
-    completion("not JSON"),
-    completion("```json {} ```"),
-    completion(JSON.stringify(providerResult), "length"),
+const invalidCompletions = [
+  () => completion("not JSON"),
+  () => completion("```json {} ```"),
+  () => completion(JSON.stringify(orderedProviderResult), "length"),
+  () =>
     completion(
       JSON.stringify({
-        ...providerResult,
+        ...orderedProviderResult,
         messages: [{ speaker: "THEM", text: "Hi" }],
       }),
     ),
-    completion(null),
-    Response.json({ choices: [] }),
-    new Response("not JSON"),
-  ]) {
+  // WiNGR 1.0's shape, without the two fields WiNGR 1.1's schema requires.
+  () => completion(JSON.stringify(providerResult)),
+  () =>
+    completion(
+      JSON.stringify({ ...orderedProviderResult, lastMessageFrom: "THEM" }),
+    ),
+  () => completion(JSON.stringify({ ...orderedProviderResult, replies: [": ."] })),
+  () => completion(null),
+  () => Response.json({ choices: [] }),
+  () => new Response("not JSON"),
+];
+test("malformed, refused, truncated and schema-invalid completions are asked for once more, then fail", async () => {
+  for (const invalid of invalidCompletions) {
     let calls = 0;
+    let dispatches = 0;
     await assert.rejects(
       analyzeConversationScreenshot(input, "key", {
         fetchImpl: async () => {
           calls++;
-          return response;
+          return invalid();
+        },
+        onProviderDispatch: async () => {
+          dispatches++;
         },
       }),
       (error: unknown) =>
         error instanceof ConversationError && error.kind === "invalid_output",
     );
-    assert.equal(calls, 1);
+    assert.equal(calls, 2);
+    // The usage lease is reserved once and covers the retry.
+    assert.equal(dispatches, 1);
   }
+});
+test("an invalid answer followed by a valid one returns the valid one, measured twice", async () => {
+  for (const invalid of invalidCompletions) {
+    let calls = 0;
+    const outcomes: string[] = [];
+    const value = await analyzeConversationScreenshot(input, "key", {
+      fetchImpl: async () => (++calls === 1 ? invalid() : completion()),
+      onProviderLatency: ({ outcome }) => outcomes.push(outcome),
+    });
+    assert.deepEqual(value, providerResult);
+    assert.equal(calls, 2);
+    assert.deepEqual(outcomes, ["invalid_output", "success"]);
+  }
+});
+test("the retry shares the time budget and is skipped when too little is left", async () => {
+  let calls = 0;
+  const started = Date.now();
+  const realNow = Date.now;
+  try {
+    await assert.rejects(
+      analyzeConversationScreenshot(input, "key", {
+        timeoutMs: 25_000,
+        fetchImpl: async () => {
+          calls++;
+          // The first answer arrives after 21 of the 25 seconds.
+          Date.now = () => started + 21_000;
+          return completion("not JSON");
+        },
+      }),
+      (error: unknown) =>
+        error instanceof ConversationError && error.kind === "invalid_output",
+    );
+  } finally {
+    Date.now = realNow;
+  }
+  assert.equal(calls, 1);
+  assert.ok(MIN_RETRY_MS > 25_000 - 21_000);
+});
+test("no retry after a client abort", async () => {
+  const controller = new AbortController();
+  let calls = 0;
+  await assert.rejects(
+    analyzeConversationScreenshot(input, "key", {
+      signal: controller.signal,
+      fetchImpl: async () => {
+        calls++;
+        controller.abort();
+        return completion("not JSON");
+      },
+    }),
+  );
+  assert.equal(calls, 1);
+});
+test("stray characters at the start of a reply come off, smileys stay", async () => {
+  for (const [reply, expected] of [
+    [": Så du vil gerne vide det?", "Så du vil gerne vide det?"],
+    ["> Deal, pick a day", "Deal, pick a day"],
+    [". Deal", "Deal"],
+    ["...okay fine", "okay fine"],
+    ["  : - Deal", "Deal"],
+    [":( no sign, just vibes", ":( no sign, just vibes"],
+    [":) deal", ":) deal"],
+    [";) deal", ";) deal"],
+    [":-D deal", ":-D deal"],
+    [":P", ":P"],
+    ["Deal: pick a day", "Deal: pick a day"],
+  ]) {
+    const value = await analyzeConversationScreenshot(input, "key", {
+      fetchImpl: async () =>
+        completion(JSON.stringify({ ...orderedProviderResult, replies: [reply] })),
+    });
+    assert.deepEqual(value.replies, [expected], reply);
+  }
+});
+test("WiNGR 1.1 asks for lastMessageFrom and language first; the app's JSON has neither", async () => {
+  const body = buildOpenRouterRequest(input);
+  assert.equal(
+    body.messages[0].content,
+    `${REPLIES_SYSTEM_PROMPT}\n${tone}`,
+  );
+  const schema = body.response_format.json_schema.schema as {
+    properties: object;
+    required: string[];
+  };
+  assert.deepEqual(Object.keys(schema.properties), [
+    "replyable",
+    "failureReason",
+    "lastMessageFrom",
+    "language",
+    "vibeCheck",
+    "replies",
+  ]);
+  assert.deepEqual(schema.required, Object.keys(schema.properties));
+  const value = await analyzeConversationScreenshot(input, "key", {
+    fetchImpl: async () => completion(),
+  });
+  assert.deepEqual(Object.keys(value).sort(), [
+    "failureReason",
+    "replies",
+    "replyable",
+    "vibeCheck",
+  ]);
+  assert.deepEqual(value, providerResult);
+  const rejected = await analyzeConversationScreenshot(input, "key", {
+    fetchImpl: async () =>
+      completion(
+        JSON.stringify({
+          replyable: false,
+          failureReason: "no_conversation",
+          lastMessageFrom: null,
+          language: null,
+          vibeCheck: null,
+          replies: [],
+        }),
+      ),
+  });
+  assert.deepEqual(rejected, {
+    replyable: false,
+    failureReason: "no_conversation",
+    vibeCheck: null,
+    replies: [],
+  });
+});
+test("TEMPORARY: WiNGR 1.0 keeps its own prompt and schema and rejects the new fields", async () => {
+  const body = buildOpenRouterRequest(input, LEGACY_AI_CONFIGURATION);
+  assert.equal(body.messages[0].content, SYSTEM_PROMPT);
+  const schema = body.response_format.json_schema.schema as {
+    properties: object;
+  };
+  assert.deepEqual(Object.keys(schema.properties), [
+    "replyable",
+    "failureReason",
+    "vibeCheck",
+    "replies",
+  ]);
+  const value = await analyzeConversationScreenshot(input, "key", {
+    configuration: LEGACY_AI_CONFIGURATION,
+    fetchImpl: async () => completion(JSON.stringify(providerResult)),
+  });
+  assert.deepEqual(value, providerResult);
+  await assert.rejects(
+    analyzeConversationScreenshot(input, "key", {
+      configuration: LEGACY_AI_CONFIGURATION,
+      fetchImpl: async () => completion(),
+    }),
+    (error: unknown) =>
+      error instanceof ConversationError && error.kind === "invalid_output",
+  );
 });
 test("provider HTTP and network errors are safe terminal errors and never retry", async () => {
   for (const mode of ["http", "network", "envelope"]) {
@@ -272,6 +449,10 @@ test("configuration errors expose fixed explanations without leaking upstream te
   }
 });
 
+test("no temperature is sent unless a call sets one", () => {
+  assert.ok(!("temperature" in buildOpenRouterRequest(input)));
+});
+
 test("there is exactly one configuration: no model, provider or reasoning switch", () => {
   assert.equal(MODEL, "deepseek/deepseek-v4.1-flash-1017");
   assert.equal(PROVIDER, "mistral/fp8");
@@ -306,8 +487,115 @@ test("TEMPORARY: only WiNGR 1.0's consent selects Gemini; it changes model, prov
     ...current.provider,
     only: ["google-vertex/global"],
   });
+  // Besides model, provider and effort, 1.0 keeps its own prompt and schema
+  // (see the test above); everything else is the same.
   assert.deepEqual(
-    { ...legacy, model: current.model, provider: current.provider, reasoning: current.reasoning },
+    {
+      ...legacy,
+      model: current.model,
+      provider: current.provider,
+      reasoning: current.reasoning,
+      messages: [current.messages[0], legacy.messages[1]],
+      response_format: current.response_format,
+    },
     current,
   );
+});
+
+const followUp = {
+  myLastMessage: "ramen by the canal",
+  language: "en",
+  vibeCheck: { ...result.vibeCheck, summary: "They have not answered yet." },
+  reply: ": Bring an appetite",
+};
+const userWroteLast = { ...orderedProviderResult, lastMessageFrom: "user" };
+// Answers each request in turn and keeps what was asked.
+function answering(...answers: (() => Response)[]) {
+  const prompts: string[] = [];
+  let dispatches = 0;
+  return {
+    dispatches: () => dispatches,
+    prompts,
+    options: {
+      fetchImpl: (async (_url, init) => {
+        prompts.push(JSON.parse(String(init?.body)).messages[0].content);
+        return answers[prompts.length - 1]();
+      }) as typeof fetch,
+      onProviderDispatch: async () => {
+        dispatches++;
+      },
+    },
+  };
+}
+test("when the user wrote last, a second request with its own prompt writes the follow-up", async () => {
+  const calls = answering(
+    () => completion(JSON.stringify(userWroteLast)),
+    () => completion(JSON.stringify(followUp)),
+  );
+  const value = await analyzeConversationScreenshot(input, "key", calls.options);
+  // The copied message and the language never leave the server.
+  assert.deepEqual(value, {
+    ...providerResult,
+    vibeCheck: followUp.vibeCheck,
+    replies: ["Bring an appetite"],
+  });
+  assert.deepEqual(calls.prompts, [
+    `${REPLIES_SYSTEM_PROMPT}\n${tone}`,
+    `${FOLLOW_UP_SYSTEM_PROMPT}\n${tone}`,
+  ]);
+  assert.equal(calls.dispatches(), 1);
+});
+test("a failed second request falls back to the first answer", async () => {
+  for (const failure of [
+    () => completion("not JSON"),
+    () => completion(JSON.stringify({ ...followUp, vibeCheck: null })),
+    () => new Response("{}", { status: 503 }),
+  ]) {
+    const calls = answering(
+      () => completion(JSON.stringify(userWroteLast)),
+      failure,
+    );
+    assert.deepEqual(
+      await analyzeConversationScreenshot(input, "key", calls.options),
+      providerResult,
+    );
+    assert.equal(calls.prompts.length, 2);
+  }
+});
+test("an invented rematch is written again once, unless the user mentioned one", async () => {
+  const rematch = { ...orderedProviderResult, replies: ["Jeg kræver revanche"] };
+  const calls = answering(
+    () => completion(JSON.stringify(rematch)),
+    () => completion(),
+  );
+  assert.deepEqual(
+    await analyzeConversationScreenshot(input, "key", calls.options),
+    providerResult,
+  );
+  assert.equal(calls.prompts[1], `${REPLIES_SYSTEM_PROMPT}\n${tone}\n${NO_REMATCH_RULE}`);
+  assert.equal(calls.dispatches(), 1);
+
+  const played = answering(() => completion(JSON.stringify(rematch)));
+  const value = await analyzeConversationScreenshot(
+    { ...input, extraContext: "hun skylder mig en revanche" },
+    "key",
+    played.options,
+  );
+  assert.deepEqual(value.replies, rematch.replies);
+  assert.equal(played.prompts.length, 1);
+});
+test("no second request when the match wrote last, or when time is short", async () => {
+  const calls = answering(() => completion());
+  await analyzeConversationScreenshot(input, "key", calls.options);
+  assert.equal(calls.prompts.length, 1);
+
+  const late = answering(() => completion(JSON.stringify(userWroteLast)));
+  assert.deepEqual(
+    await analyzeConversationScreenshot(input, "key", {
+      ...late.options,
+      timeoutMs: MIN_RETRY_MS - 1,
+    }),
+    providerResult,
+  );
+  assert.equal(late.prompts.length, 1);
 });

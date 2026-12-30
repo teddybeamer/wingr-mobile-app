@@ -49,6 +49,22 @@ export function getSemanticScreenshotError(
   };
 }
 
+// Get Replies found nothing to reply to: no conversation at all (a profile, a
+// story, a meme, a photo) or no message to answer (a new match without
+// messages, and profiles the model files under this reason). WiNGR writes an
+// opener for the same image instead of an error. An unreadable image or unclear
+// ownership is about a real chat, so the user gets the error and can try a
+// better screenshot.
+export function shouldOfferOpenerInstead(
+  error: Pick<ConversationFlowError, "errorCode" | "failureReason"> | null | undefined,
+) {
+  return (
+    error?.errorCode === "unusable_screenshot" &&
+    (error.failureReason === "no_conversation" ||
+      error.failureReason === "no_replyable_message")
+  );
+}
+
 export function createDeferredScreenshotPicker(
   chooseScreenshot: () => void | Promise<void>,
 ) {

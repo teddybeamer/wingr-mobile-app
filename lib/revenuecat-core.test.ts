@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   createRevenueCatIdentityCoordinator,
   isRevenueCatPurchaseCancelled,
+  missingPricesReason,
   monthlySavingsPercent,
   purchasePlanAndComplete,
   restoreAndComplete,
@@ -200,4 +201,18 @@ test("no saving badge without a real saving or without both prices", () => {
   assert.equal(monthlySavingsPercent(undefined, 9.99), null);
   assert.equal(monthlySavingsPercent(4.99, null), null);
   assert.equal(monthlySavingsPercent(0, 9.99), null);
+});
+
+test("the paywall knows which prices are missing", () => {
+  assert.equal(missingPricesReason(offering), null);
+  assert.equal(missingPricesReason(null), "no_plans");
+  assert.equal(missingPricesReason({ monthly: null, weekly: null }), "no_plans");
+  assert.equal(
+    missingPricesReason({ monthly: monthlyPackage, weekly: null }),
+    "weekly_missing",
+  );
+  assert.equal(
+    missingPricesReason({ monthly: null, weekly: weeklyPackage }),
+    "monthly_missing",
+  );
 });

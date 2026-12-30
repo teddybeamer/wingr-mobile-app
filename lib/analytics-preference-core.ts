@@ -11,6 +11,8 @@ export type AnalyticsClient = {
   optOut(): unknown;
   // Clears events that are queued on the device but not yet sent.
   clearQueue(): void;
+  // Called after every change, so RevenueCat's copy of the ID follows along.
+  onChange?(): void;
 };
 
 export function createAnalyticsPreference(client: AnalyticsClient) {
@@ -29,12 +31,14 @@ export function createAnalyticsPreference(client: AnalyticsClient) {
       await client.ready();
       if (enabled) {
         client.optIn();
+        client.onChange?.();
         return;
       }
       // Stop at once: nothing new is captured, and events captured earlier but
       // still waiting on the device are dropped instead of sent later.
       client.optOut();
       client.clearQueue();
+      client.onChange?.();
     },
   };
 }

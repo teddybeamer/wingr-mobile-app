@@ -4,6 +4,8 @@ import {
   AI_CONSENT_VERSION,
   AI_CONSENT_VERSION_HEADER,
 } from "../supabase/functions/_shared/ai-consent";
+import { ADULT_HEADER } from "../supabase/functions/_shared_v2/tones";
+import { saveAgeRange } from "./age-group";
 import { ConversationApiError, postJsonToWingrBackend } from "./wingr-api";
 import { input, result } from "../supabase/functions/_shared/test-fixtures";
 import { ConversationError } from "../supabase/functions/_shared/conversation";
@@ -142,10 +144,11 @@ test("app timeout includes stalled body reads and never starts a second request"
     input,
     undefined,
     authentication,
+    async () => false,
   );
-  await Promise.resolve();
-  await Promise.resolve();
-  await Promise.resolve();
+  // The request is out, so its timer is running.
+  while (mock.mock.callCount() === 0)
+    await new Promise((resolve) => setImmediate(resolve));
   const rejection = assert.rejects(pending, /took too long/);
   t.mock.timers.tick(35_000);
   await rejection;
@@ -251,4 +254,43 @@ test("app validates semantic reasons and preserves the HTTP status", async (t) =
       },
     );
   }
+});
+
+test("the app says 18 or over only when the user has answered so", async (t) => {
+  const previous = process.env.EXPO_PUBLIC_WINGR_API_BASE_URL;
+  process.env.EXPO_PUBLIC_WINGR_API_BASE_URL = "https://wingr.example";
+  const values = new Map<string, string>();
+  const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: (key: string) => values.get(key) ?? null,
+      removeItem: (key: string) => values.delete(key),
+      setItem: (key: string, value: string) => values.set(key, value),
+    },
+  });
+  t.after(() => {
+    if (previous === undefined)
+      delete process.env.EXPO_PUBLIC_WINGR_API_BASE_URL;
+    else process.env.EXPO_PUBLIC_WINGR_API_BASE_URL = previous;
+    if (original) Object.defineProperty(globalThis, "localStorage", original);
+    else Reflect.deleteProperty(globalThis, "localStorage");
+  });
+  const sent: (string | null)[] = [];
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async (_url: unknown, init?: RequestInit) => {
+      sent.push(new Headers(init?.headers).get(ADULT_HEADER));
+      return Response.json(result);
+    },
+  );
+  const ask = () =>
+    postJsonToWingrBackend("/ai-opener", input, undefined, authentication);
+  await ask();
+  await saveAgeRange("13-17");
+  await ask();
+  await saveAgeRange("18-24");
+  await ask();
+  assert.deepEqual(sent, [null, null, "1"]);
 });

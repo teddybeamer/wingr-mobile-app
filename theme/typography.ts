@@ -8,6 +8,8 @@ export const fontFamilies = {
   bodyRegular: "UncutSansRegular",
   bodySemibold: "UncutSansSemibold",
   bodyBold: "UncutSansBold",
+  // Clash Grotesk (variable), the old onboarding's body face.
+  grotesk: "ClashGrotesk",
 } as const;
 
 // Figma line heights are 100% ("normal"), so none is set here.
@@ -35,6 +37,12 @@ export const typography = {
   titleSemibold16: {
     fontFamily: fontFamilies.display,
     fontSize: 16,
+    fontWeight: "600",
+  },
+  // Onboarding buttons ("Let’s cook", "Send message", "Continue").
+  buttonLabel20: {
+    fontFamily: fontFamilies.display,
+    fontSize: 20,
     fontWeight: "600",
   },
   buttonLabel14: {

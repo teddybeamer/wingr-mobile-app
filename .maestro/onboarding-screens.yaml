@@ -1,0 +1,129 @@
+# Walks through onboarding on a fresh install and takes a screenshot of every
+# page, so the layout can be checked on several screen sizes side by side.
+# Run it through scripts/onboarding-screens.sh, which sets STRUGGLE and MOVE,
+# picks the simulators and the screenshot folder. Texts are regexes: "." stands
+# in for ’ and ?.
+appId: com.perkristian.wingrmobileapp
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+
+# Upgrade
+- extendedWaitUntil:
+    visible: "Let.s cook"
+    timeout: 90000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 01-upgrade
+- tapOn: "Let.s cook"
+
+# Situation
+- extendedWaitUntil:
+    visible: "Sounds Good"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 02-situation
+- tapOn: "Sounds Good"
+
+# Age
+- extendedWaitUntil:
+    visible: "25-34"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 03-age
+- tapOn: "25-34"
+- takeScreenshot: 03b-age-selected
+- tapOn: "Continue"
+
+# Where do you lose them?
+- extendedWaitUntil:
+    visible: ${STRUGGLE}
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 04-struggle
+- tapOn: ${STRUGGLE}
+- tapOn: "Continue"
+
+# What would texting better change?
+- extendedWaitUntil:
+    visible: "I would feel more confident"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 05-change
+- tapOn: "I would feel more confident"
+- tapOn: "Continue"
+
+# Recall: WiNGR types three messages, then moves on by itself.
+- extendedWaitUntil:
+    visible: "time to cook.*"
+    timeout: 30000
+    optional: true
+- takeScreenshot: 06-recall
+
+# What's your move?
+- extendedWaitUntil:
+    visible: "Send message"
+    timeout: 45000
+- extendedWaitUntil:
+    visible: ${MOVE}
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: 07-move
+- tapOn: ${MOVE}
+- takeScreenshot: 07b-move-selected
+- tapOn: "Send message"
+
+# The game: verdict, WiNGR's reply, the win.
+- extendedWaitUntil:
+    visible: "Screenshot it"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 08-verdict
+- tapOn: "Screenshot it"
+- extendedWaitUntil:
+    visible: "Send it"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 09-reply
+- tapOn: "Send it"
+- extendedWaitUntil:
+    visible: "Continue"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 10-won
+- tapOn: "Continue"
+
+# Wrap-up: WiNGR types three messages, then moves on by itself.
+- extendedWaitUntil:
+    visible: "see how easy that was.*"
+    timeout: 30000
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: 11-wrap-up
+
+# Testimonials
+- extendedWaitUntil:
+    visible: "Continue"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 12-testimonials
+- tapOn: "Continue"
+
+# Paywall
+- extendedWaitUntil:
+    visible: "Unlock WiNGR Unlimited"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: 13-paywall

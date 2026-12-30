@@ -34,13 +34,15 @@ function createSpies() {
         return { hasActivePro: true, plan: "monthly" as const };
       },
     },
-    fetchImpl: (async () => {
+    fetchImpl: (async (_url, init) => {
       calls.provider++;
       return Response.json({
         choices: [
           {
             finish_reason: "stop",
-            message: { content: JSON.stringify(asProviderResult(result)) },
+            message: {
+              content: JSON.stringify(asProviderResult(result, init)),
+            },
           },
         ],
       });

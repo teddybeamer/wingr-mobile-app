@@ -13,6 +13,8 @@ import {
   AI_CONSENT_VERSION,
   AI_CONSENT_VERSION_HEADER,
 } from "../supabase/functions/_shared/ai-consent";
+import { ADULT_HEADER } from "../supabase/functions/_shared_v2/tones";
+import { isAdult } from "./age-group";
 import {
   getSupabaseRequestAuthentication,
   type SupabaseRequestAuthentication,
@@ -30,8 +32,7 @@ const ACCESS_ERROR_CODES = [
   "unauthorized",
 ] as const;
 export type BackendErrorCode =
-  | ConversationErrorKind
-  | (typeof ACCESS_ERROR_CODES)[number];
+  ConversationErrorKind | (typeof ACCESS_ERROR_CODES)[number];
 
 function isBackendErrorCode(value: unknown): value is BackendErrorCode {
   return (
@@ -83,6 +84,7 @@ export async function postJsonToWingrBackend<T>(
   body: unknown,
   signal?: AbortSignal,
   getAuthentication: () => Promise<SupabaseRequestAuthentication> = getSupabaseRequestAuthentication,
+  getIsAdult: () => Promise<boolean> = isAdult,
 ): Promise<T> {
   // Expo inlines direct EXPO_PUBLIC env accesses in the app bundle.
   const baseUrl = process.env.EXPO_PUBLIC_WINGR_API_BASE_URL?.trim().replace(
@@ -96,6 +98,7 @@ export async function postJsonToWingrBackend<T>(
   } catch {
     throw new Error("WiNGR could not start a secure identity session.");
   }
+  const adult = await getIsAdult();
   const controller = new AbortController();
   const abort = () => controller.abort();
   signal?.addEventListener("abort", abort, { once: true });
@@ -113,6 +116,8 @@ export async function postJsonToWingrBackend<T>(
         "content-type": "application/json",
         // Which consent text this app shows, so the server asks for that one.
         [AI_CONSENT_VERSION_HEADER]: AI_CONSENT_VERSION,
+        // Left out unless the user said they are 18 or over.
+        ...(adult ? { [ADULT_HEADER]: "1" } : {}),
       },
       body: JSON.stringify(body),
       signal: controller.signal,

@@ -2,7 +2,7 @@ export default {
   expo: {
     name: 'WiNGR',
     slug: 'wingr-mobile-app',
-    version: '1.1.0',
+    version: '1.2.0',
     orientation: 'portrait',
     icon: './assets/icon.png',
     userInterfaceStyle: 'dark',
@@ -45,7 +45,6 @@ export default {
       // here; SDK 58 and newer include it by default, so this can go then.
       ['expo-build-properties', { ios: { enableSceneSupport: true } }],
       './plugins/withWingrSplashBackground',
-      './plugins/withWingrDeviceCheck',
       './plugins/withWingrIosDeploymentTarget',
       [
         'expo-splash-screen',

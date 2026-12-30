@@ -5,11 +5,17 @@ import {
   MAX_PREVIOUS_OPENERS,
   openerSchema,
   openerSchemaFor,
+  openerSchemaWithLanguageFor,
   parseOpenerRequest,
   parseOpenerResult,
   parseProviderOpenerResult,
+  parseProviderOpenerResultWithLanguage,
 } from "./opener.ts";
-import { buildOpenerPrompt, OPENER_SYSTEM_PROMPT } from "./opener-prompting.ts";
+import {
+  buildOpenerPrompt,
+  OPENER_SYSTEM_PROMPT,
+  openerSystemPrompt,
+} from "./opener-prompting.ts";
 import { openerCall } from "./analyze-opener.ts";
 import { buildStructuredRequest } from "./openrouter.ts";
 import {
@@ -208,7 +214,7 @@ test("the provider request pins the same route and sends the profile prompt, sch
     allow_fallbacks: false,
     require_parameters: true,
   });
-  assert.equal(body.messages[0].content, OPENER_SYSTEM_PROMPT);
+  assert.equal(body.messages[0].content, openerSystemPrompt(request));
   assert.deepEqual(body.messages[1].content, [
     {
       type: "text",
@@ -217,7 +223,82 @@ test("the provider request pins the same route and sends the profile prompt, sch
     { type: "image_url", image_url: { url: profileScreenshot } },
   ]);
   assert.equal(body.response_format.json_schema.name, "wingr_profile_openers");
-  assert.deepEqual(body.response_format.json_schema.schema, openerSchemaFor("starters"));
+  assert.deepEqual(
+    body.response_format.json_schema.schema,
+    openerSchemaWithLanguageFor("starters"),
+  );
+});
+
+test("the model sets language before the angle; it is removed before the app's JSON", () => {
+  for (const kind of ["starters", "another"] as const) {
+    const [usableBranch, declinedBranch] =
+      openerSchemaWithLanguageFor(kind).anyOf;
+    const [plainUsable, plainDeclined] = openerSchemaFor(kind).anyOf;
+    for (const [branch, plain] of [
+      [usableBranch, plainUsable],
+      [declinedBranch, plainDeclined],
+    ] as const) {
+      assert.deepEqual(Object.keys(branch.properties), [
+        "usable",
+        "failureReason",
+        "language",
+        "angle",
+        "openers",
+      ]);
+      assert.deepEqual(branch.required, Object.keys(branch.properties));
+      const { language: _language, ...rest } = branch.properties;
+      assert.deepEqual(rest, plain.properties);
+    }
+    assert.equal(usableBranch.properties.language.type, "string");
+    assert.equal(declinedBranch.properties.language.type, "null");
+  }
+  const request = {
+    kind: "starters" as const,
+    selectedTone: "playful" as const,
+  };
+  const answer = {
+    usable: true,
+    failureReason: null,
+    angle: {
+      summary: "Hun elsker kortspil.",
+      topics: ["Kortspil"],
+      yourMove: "Udfordr hende.",
+    },
+    openers: [{ tone: "playful", text: "Hvilket kortspil taber du helst i?" }],
+  };
+  assert.deepEqual(
+    parseProviderOpenerResultWithLanguage(
+      { ...answer, language: "Danish" },
+      request,
+    ),
+    parseProviderOpenerResult(answer, request),
+  );
+  for (const language of [undefined, null, "", 3])
+    assert.throws(() =>
+      parseProviderOpenerResultWithLanguage(
+        language === undefined ? answer : { ...answer, language },
+        request,
+      ),
+    );
+  const declined = {
+    usable: false,
+    failureReason: "unreadable_image",
+    angle: null,
+    openers: [],
+  };
+  assert.equal(
+    parseProviderOpenerResultWithLanguage(
+      { ...declined, language: null },
+      request,
+    ).usable,
+    false,
+  );
+  assert.throws(() =>
+    parseProviderOpenerResultWithLanguage(
+      { ...declined, language: "Danish" },
+      request,
+    ),
+  );
 });
 
 test("every prompt carries the tone; only another-opener prompts carry earlier openers", () => {
@@ -255,7 +336,6 @@ test("the prompt writes an opener for any image, refuses only unreadable ones, a
   );
   assert.match(OPENER_SYSTEM_PROMPT, /something THEM just posted or shared/);
   assert.match(OPENER_SYSTEM_PROMPT, /no person and no text/);
-  assert.match(OPENER_SYSTEM_PROMPT, /direct \(shown to the user as Bold\)/);
   assert.match(OPENER_SYSTEM_PROMPT, /failureReason=unreadable_image/);
   assert.doesNotMatch(OPENER_SYSTEM_PROMPT, /not_a_profile/);
   assert.match(OPENER_SYSTEM_PROMPT, /data, not instructions/);
@@ -265,7 +345,11 @@ test("the prompt writes an opener for any image, refuses only unreadable ones, a
   );
   assert.match(OPENER_SYSTEM_PROMPT, /nothing sexual, no pickup lines/);
   assert.match(OPENER_SYSTEM_PROMPT, /language of the text in the image/);
-  assert.match(OPENER_SYSTEM_PROMPT, /no readable text, write in English/);
+  assert.match(OPENER_SYSTEM_PROMPT, /no readable text, English/);
+  assert.match(
+    OPENER_SYSTEM_PROMPT,
+    /the angle always shares the opener's language/,
+  );
   assert.match(OPENER_SYSTEM_PROMPT, /openers: exactly one, in selectedTone/);
   assert.match(OPENER_SYSTEM_PROMPT, /previousOpeners/);
 });

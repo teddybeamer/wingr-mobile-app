@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Dimensions,
   Pressable,
@@ -11,6 +11,12 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ResponsiveOverrideProvider } from "../hooks/useResponsive";
 import { colors } from "../theme";
+import {
+  goHome,
+  restartOnboarding,
+  setOpenInOnboarding,
+  shouldOpenInOnboarding,
+} from "./dev-onboarding";
 import { PREVIEWS } from "./previews";
 
 // null = the device's real width.
@@ -26,6 +32,20 @@ export function DevPreviewLauncher() {
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [width, setWidth] = useState<number | null>(null);
   const preview = PREVIEWS.find((entry) => entry.id === previewId) ?? null;
+  const [openInOnboarding, setOpenInOnboardingState] = useState<boolean | null>(
+    null,
+  );
+
+  useEffect(() => {
+    if (!open) return;
+    void shouldOpenInOnboarding().then(setOpenInOnboardingState);
+  }, [open]);
+
+  const toggleOpenInOnboarding = () => {
+    const next = !openInOnboarding;
+    setOpenInOnboardingState(next);
+    void setOpenInOnboarding(next);
+  };
 
   if (!open) {
     return (
@@ -88,6 +108,61 @@ export function DevPreviewLauncher() {
         </ScrollView>
       ) : (
         <ScrollView contentContainerStyle={styles.list}>
+          <Pressable
+            onPress={() => {
+              setOpen(false);
+              goHome();
+            }}
+            style={[styles.listItem, styles.devAction]}
+          >
+            <Text style={styles.listItemText}>⌂ Go to Home</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => {
+              setOpen(false);
+              restartOnboarding();
+            }}
+            style={[styles.listItem, styles.devAction]}
+          >
+            <Text style={styles.listItemText}>↺ Restart onboarding</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => {
+              setOpen(false);
+              restartOnboarding({
+                change: "overthinking",
+                struggle: "overthinking",
+              });
+            }}
+            style={[styles.listItem, styles.devAction]}
+          >
+            <Text style={styles.listItemText}>
+              ↺ Onboarding: reply simulator
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => {
+              setOpen(false);
+              restartOnboarding({ change: "dates", struggle: "starting" });
+            }}
+            style={[styles.listItem, styles.devAction]}
+          >
+            <Text style={styles.listItemText}>↺ Onboarding: story post</Text>
+          </Pressable>
+          <Pressable
+            disabled={openInOnboarding === null}
+            onPress={toggleOpenInOnboarding}
+            style={[styles.listItem, styles.devAction]}
+          >
+            <Text style={styles.listItemText}>
+              Open app in onboarding:{" "}
+              {openInOnboarding === null
+                ? "…"
+                : openInOnboarding
+                  ? "On"
+                  : "Off"}
+            </Text>
+          </Pressable>
           {PREVIEWS.map((entry) => (
             <Pressable
               key={entry.id}
@@ -127,6 +202,7 @@ const styles = StyleSheet.create({
   },
   chipActive: { backgroundColor: colors.primaryBlue },
   chipText: { color: colors.neutral50, fontSize: 13 },
+  devAction: { backgroundColor: colors.neutral800 },
   frame: {
     alignSelf: "stretch",
     backgroundColor: colors.background,

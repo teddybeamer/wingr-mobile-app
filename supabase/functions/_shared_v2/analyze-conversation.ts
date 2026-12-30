@@ -28,6 +28,7 @@ import {
   LEGACY_AI_CONFIGURATION,
   type ProviderLatencyMeasurement,
 } from "./openrouter.ts";
+import { saysAdult } from "./tones.ts";
 import type {
   RevenueCatEntitlementVerifier,
   RevenueCatSubscriptionPlan,
@@ -120,8 +121,7 @@ const OUTCOME_CATEGORIES = {
   usage_limit: "quota",
 } as const;
 type OutcomeCategory =
-  | (typeof OUTCOME_CATEGORIES)[keyof typeof OUTCOME_CATEGORIES]
-  | "ok";
+  (typeof OUTCOME_CATEGORIES)[keyof typeof OUTCOME_CATEGORIES] | "ok";
 type OutcomeCode = keyof typeof OUTCOME_CATEGORIES | "ok" | "unknown";
 
 async function describeOutcome(response: Response): Promise<{
@@ -328,7 +328,10 @@ async function handleRequest(
   const requestStartedAt = Date.now();
 
   try {
-    const input = parseConversationRequest(await readJsonBody(request));
+    const input = {
+      ...parseConversationRequest(await readJsonBody(request)),
+      adult: saysAdult(request),
+    };
     trace.generation = input.isOnboardingGeneration
       ? "onboarding"
       : "subscription";
@@ -388,38 +391,48 @@ async function handleRequest(
     let succeeded = false;
     trace.stage = "provider";
     try {
-      const result = await analyzeConversationScreenshot(input, providerApiKey, {
-        ...providerOptions,
-        signal: request.signal,
-        onProviderLatency: (measurement) => {
-          timings.providerMs = measurement.durationMs;
-          recordProviderLatency(
-            input.isOnboardingGeneration ? "onboarding" : "subscription",
-            measurement,
-          );
-        },
-        onProviderDispatch: async () => {
-          const claimStartedAt = Date.now();
-          try {
-            trace.stage = "quota";
-            if (!usageLimiter)
-              throw new ConversationError("generation_protection_unavailable");
-            // Onboarding returned above. Fail closed rather than ever reserving
-            // against the subscription allowance if that guard is changed.
-            if (input.isOnboardingGeneration || !subscriptionPlan)
-              throw new ConversationError("generation_protection_unavailable");
-            // Reserving takes the lease and checks the plan limit; it charges
-            // nothing. The charge, if any, happens when the request is settled.
-            generationLease.current = await usageLimiter.reserve(
-              authorization,
-              subscriptionPlan,
+      const result = await analyzeConversationScreenshot(
+        input,
+        providerApiKey,
+        {
+          ...providerOptions,
+          signal: request.signal,
+          onProviderLatency: (measurement) => {
+            // Both requests when an invalid answer was retried.
+            timings.providerMs =
+              (timings.providerMs ?? 0) + measurement.durationMs;
+            recordProviderLatency(
+              input.isOnboardingGeneration ? "onboarding" : "subscription",
+              measurement,
             );
-            trace.stage = "provider";
-          } finally {
-            timings.claimMs = Date.now() - claimStartedAt;
-          }
+          },
+          onProviderDispatch: async () => {
+            const claimStartedAt = Date.now();
+            try {
+              trace.stage = "quota";
+              if (!usageLimiter)
+                throw new ConversationError(
+                  "generation_protection_unavailable",
+                );
+              // Onboarding returned above. Fail closed rather than ever reserving
+              // against the subscription allowance if that guard is changed.
+              if (input.isOnboardingGeneration || !subscriptionPlan)
+                throw new ConversationError(
+                  "generation_protection_unavailable",
+                );
+              // Reserving takes the lease and checks the plan limit; it charges
+              // nothing. The charge, if any, happens when the request is settled.
+              generationLease.current = await usageLimiter.reserve(
+                authorization,
+                subscriptionPlan,
+              );
+              trace.stage = "provider";
+            } finally {
+              timings.claimMs = Date.now() - claimStartedAt;
+            }
+          },
         },
-      });
+      );
       if (!result.replyable || !result.vibeCheck) {
         const reason = result.replyable
           ? "unknown"

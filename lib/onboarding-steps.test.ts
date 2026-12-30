@@ -1,26 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { AI_CONSENT_TITLE } from "./ai-consent";
-import {
-  onboardingFlow,
-  onboardingStepOrder,
-} from "../onboarding/data/onboardingConfig";
-import { onboardingContent } from "../onboarding/data/onboardingContent";
+import { onboardingStepOrder } from "../onboarding/data/onboardingConfig";
 
-test("consent is asked on the Privacy step, right before a screenshot is chosen", () => {
-  assert.equal(onboardingContent.privacy.title, AI_CONSENT_TITLE);
-  assert.equal(
-    onboardingStepOrder[onboardingStepOrder.indexOf("uploadScreenshot") - 1],
-    "privacy",
-  );
-  assert.equal(
-    onboardingStepOrder[onboardingStepOrder.indexOf("uploadScreenshot") + 1],
-    "vibecheck",
-  );
+test("the welcome pager hands over to Testimonials, then the Paywall", () => {
+  // The questions and the reply simulator live inside the welcome step.
+  assert.deepEqual(onboardingStepOrder, ["welcome", "testimonials", "paywall"]);
 });
 
-test("every onboarding step has content and appears once", () => {
-  assert.equal(new Set(onboardingStepOrder).size, onboardingStepOrder.length);
-  assert.equal(onboardingFlow.length, onboardingStepOrder.length);
-  for (const step of onboardingFlow) assert.equal(step.content.id, step.id);
+test("a returning user who finished onboarding can open straight at the Paywall", () => {
+  // App.tsx starts onboarding at "paywall" for the launch route "paywall".
+  assert.equal(onboardingStepOrder.at(-1), "paywall");
 });

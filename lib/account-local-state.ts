@@ -1,3 +1,4 @@
+import { clearAgeGroup } from "./age-group";
 import { clearAiConsentCache } from "./ai-consent";
 import {
   clearOnboardingCompletion,
@@ -17,6 +18,7 @@ export async function clearAccountLocalState() {
   await clearOnboardingReplyProgress();
   await clearAiConsentCache();
   await clearOnboardingCompletion();
+  await clearAgeGroup();
   // This intentionally runs after server-side account deletion has succeeded.
   // Every PostHog identifier is reset (the SDK keeps its device ID by default),
   // but the user's "Share Usage Data" choice is a device setting and stays.

@@ -4,12 +4,12 @@ import {
   parseConversationRequest,
   parseConversationResult,
 } from "../supabase/functions/_shared_v2/conversation";
-import type { OnboardingDeviceCheck } from "./devicecheck";
 import type {
   AnalyzeScreenshotResult,
   ReplyTone,
   SuggestedReply,
 } from "../types/wingr";
+import { imageKey, recentReplies, rememberReplies } from "./recent-replies";
 import { postJsonToWingrBackend } from "./wingr-api";
 
 // WiNGR 1.0.0 (2) uses the compact response contract, which the original
@@ -46,8 +46,6 @@ export async function analyzeScreenshot({
   screenshotUri,
   selectedTone,
   extraContext,
-  isOnboardingGeneration,
-  onboardingDeviceCheck,
   previousWingrSuggestions,
   requestId,
   signal,
@@ -55,8 +53,6 @@ export async function analyzeScreenshot({
   screenshotUri: string;
   selectedTone: ReplyTone;
   extraContext?: string;
-  isOnboardingGeneration?: boolean;
-  onboardingDeviceCheck?: OnboardingDeviceCheck;
   previousWingrSuggestions?: string[];
   requestId: number;
   signal?: AbortSignal;
@@ -64,24 +60,19 @@ export async function analyzeScreenshot({
   const { readScreenshot } = await import("./screenshot");
   const screenshot = await readScreenshot(screenshotUri);
   if (signal?.aborted) throw new Error("Screenshot analysis cancelled.");
+  // What the user sees now, and what this image got earlier.
+  const key = imageKey(screenshot);
+  const previous = [
+    ...new Set([...recentReplies(key), ...(previousWingrSuggestions ?? [])]),
+  ].slice(-MAX_PREVIOUS_WINGR_SUGGESTIONS);
   const body = parseConversationRequest({
     screenshot,
     selectedTone,
     extraContext,
-    ...(isOnboardingGeneration ? { isOnboardingGeneration: true } : {}),
-    ...(onboardingDeviceCheck
-      ? {
-          deviceCheckToken: onboardingDeviceCheck.deviceCheckToken,
-          onboardingTrialId: onboardingDeviceCheck.onboardingTrialId,
-        }
-      : {}),
-    ...(previousWingrSuggestions?.length ? { previousWingrSuggestions } : {}),
+    ...(previous.length ? { previousWingrSuggestions: previous } : {}),
   });
   if (typeof __DEV__ !== "undefined" && __DEV__) {
-    console.info("[Wingr flow] backend request constructed", {
-      isOnboardingGeneration: Boolean(isOnboardingGeneration),
-      requestId,
-    });
+    console.info("[Wingr flow] backend request constructed", { requestId });
   }
   const result = await postJsonToWingrBackend<unknown>(
     AI_CONVERSATION_PATH,
@@ -89,9 +80,10 @@ export async function analyzeScreenshot({
     signal,
   );
   const appResult = toAppResult(result, selectedTone, requestId);
-  if (onboardingDeviceCheck) {
-    const { clearOnboardingDeviceCheckTrial } = await import("./devicecheck");
-    await clearOnboardingDeviceCheckTrial();
-  }
+  rememberReplies(
+    key,
+    appResult.replies.map(({ text }) => text),
+    MAX_PREVIOUS_WINGR_SUGGESTIONS,
+  );
   return appResult;
 }

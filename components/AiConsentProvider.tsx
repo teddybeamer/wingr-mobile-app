@@ -16,11 +16,14 @@ import {
   aiConsent,
   type ConsentState,
 } from "../lib/ai-consent";
+import { posthog } from "../lib/posthog";
 import { colors, spacing, typography } from "../theme";
 import { ActionButton } from "./ActionButton";
 import { DialogModal } from "./DialogModal";
 
 export type EnsureConsentResult = "granted" | "declined" | "unavailable";
+// Which part of the app asked, for analytics only.
+export type ConsentFlow = "onboarding" | "pro" | "openers";
 
 type AiConsentContextValue = {
   // Saves the user's consent on the server. False when it could not be saved.
@@ -32,7 +35,7 @@ type AiConsentContextValue = {
   // when the answer could not be determined (the user is NOT asked in that case).
   // "declined" means the user tapped "No, thanks": nothing is recorded, and the
   // next call asks again.
-  ensureConsent(): Promise<EnsureConsentResult>;
+  ensureConsent(flow?: ConsentFlow): Promise<EnsureConsentResult>;
   // The server refused a request for lack of consent: forget the cached answer.
   invalidate(): Promise<void>;
   // Withdraws the consent. False when it could not be withdrawn.
@@ -57,6 +60,11 @@ export async function openPrivacyPolicy() {
 
 type DialogResult = "granted" | "declined";
 
+// Analytics properties of the consent popup: codes only.
+function promptProperties(flow: ConsentFlow | undefined): Record<string, string> {
+  return flow ? { flow, source: "prompt" } : { source: "prompt" };
+}
+
 // The answer is handed back only after the dialog has finished closing (the timer
 // covers a missed event). The caller can then open the image picker straight
 // away: iOS drops a native picker that is presented while a modal is closing.
@@ -74,6 +82,7 @@ export function AiConsentProvider({ children }: { children: ReactNode }) {
   const resultRef = useRef<DialogResult | null>(null);
   const fallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingRef = useRef<Promise<EnsureConsentResult> | null>(null);
+  const flowRef = useRef<ConsentFlow | undefined>(undefined);
 
   const finish = useCallback(() => {
     if (fallbackTimerRef.current) {
@@ -93,6 +102,11 @@ export function AiConsentProvider({ children }: { children: ReactNode }) {
       // Already answered, and only waiting for the dialog to close.
       if (resultRef.current) return;
       resultRef.current = result;
+      if (result === "granted") {
+        posthog.capture("ai_consent_accepted", promptProperties(flowRef.current));
+      } else {
+        posthog.capture("ai_consent_declined", promptProperties(flowRef.current));
+      }
       setVisible(false);
       setBusy(false);
       fallbackTimerRef.current = setTimeout(finish, DISMISS_FALLBACK_MS);
@@ -103,6 +117,7 @@ export function AiConsentProvider({ children }: { children: ReactNode }) {
   const openDialog = useCallback(() => {
     // Two requests at once share one dialog.
     if (dialogRef.current) return dialogRef.current;
+    posthog.capture("ai_consent_shown", promptProperties(flowRef.current));
     const dialog = new Promise<DialogResult>((resolve) => {
       resolverRef.current = resolve;
       setFailed(false);
@@ -113,9 +128,10 @@ export function AiConsentProvider({ children }: { children: ReactNode }) {
     return dialog;
   }, []);
 
-  const ensureConsent = useCallback(() => {
+  const ensureConsent = useCallback((flow?: ConsentFlow) => {
     // Two taps in a row share one question.
     if (pendingRef.current) return pendingRef.current;
+    flowRef.current = flow;
     const pending = (async (): Promise<EnsureConsentResult> => {
       const state = await aiConsent.check();
       if (state === "granted") return "granted";
@@ -162,6 +178,10 @@ export function AiConsentProvider({ children }: { children: ReactNode }) {
     if (await accept()) {
       settle("granted");
     } else {
+      posthog.capture(
+        "ai_consent_save_failed",
+        promptProperties(flowRef.current),
+      );
       setBusy(false);
       setFailed(true);
     }

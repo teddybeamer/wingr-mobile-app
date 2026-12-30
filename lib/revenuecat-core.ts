@@ -103,6 +103,16 @@ export function getRevenueCatPackage<TPackage>(
   return offering[plan];
 }
 
+// Why the paywall cannot sell every plan, or null when both prices are there.
+export function missingPricesReason<TPackage>(
+  offering: Partial<Record<RevenueCatPlan, TPackage | null>> | null | undefined,
+) {
+  if (!offering || (!offering.weekly && !offering.monthly)) return "no_plans";
+  if (!offering.weekly) return "weekly_missing";
+  if (!offering.monthly) return "monthly_missing";
+  return null;
+}
+
 export async function purchasePlanAndComplete<TPackage>({
   offering,
   onComplete,

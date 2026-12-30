@@ -9,7 +9,6 @@ import {
   AI_OUTPUT_CONTRACT,
   ConversationError,
 } from "../supabase/functions/_shared_v2/conversation";
-import { getOnboardingDeviceCheck } from "../lib/devicecheck";
 import { ConversationApiError, type BackendErrorCode } from "../lib/wingr-api";
 import type { UnusableScreenshotReason } from "../supabase/functions/_shared_v2/conversation";
 import {
@@ -104,21 +103,30 @@ export function useConversationFlow(flow: ConversationFlowName = "pro") {
     try {
       const permission =
         await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!permission.granted)
+      if (!permission.granted) {
+        capture("photo_permission_denied", {
+          can_ask_again: permission.canAskAgain,
+          flow,
+        });
         throw new Error("Photo access is needed to choose a chat screenshot.");
+      }
+      capture("image_picker_opened", { flow });
       const result = await ImagePicker.launchImageLibraryAsync({
         allowsEditing: false,
         mediaTypes: ["images"],
         quality: 1,
       });
       const uri = result.canceled ? null : result.assets[0]?.uri;
-      if (!uri) return null;
+      if (!uri) {
+        capture("image_picker_cancelled", { flow });
+        return null;
+      }
       screenshotRef.current = uri;
       setSelectedScreenshotUri(uri);
       contextRef.current = "";
       setExtraContext("");
       resetGeneratedState({ preserveTone });
-      capture("screenshot_selected");
+      capture("screenshot_selected", { flow });
       return uri;
     } catch (failure) {
       setError({
@@ -138,7 +146,6 @@ export function useConversationFlow(flow: ConversationFlowName = "pro") {
     uri: string | null,
     context: string,
     append: boolean,
-    isOnboardingGeneration = false,
   ) => {
     if (!uri) {
       const error: ConversationFlowError = {
@@ -172,18 +179,13 @@ export function useConversationFlow(flow: ConversationFlowName = "pro") {
     const startedAt = Date.now();
     capture(
       append ? "reply_generation_started" : "screenshot_analysis_started",
-      { output_contract: AI_OUTPUT_CONTRACT },
+      { flow, output_contract: AI_OUTPUT_CONTRACT },
     );
     try {
-      const onboardingDeviceCheck = isOnboardingGeneration
-        ? await getOnboardingDeviceCheck()
-        : undefined;
       const result = await requestAnalysis({
         screenshotUri: uri,
         selectedTone: tone,
         extraContext: context,
-        isOnboardingGeneration,
-        onboardingDeviceCheck,
         previousWingrSuggestions,
         requestId: id,
         signal: controller.signal,
@@ -199,6 +201,7 @@ export function useConversationFlow(flow: ConversationFlowName = "pro") {
       capture(append ? "reply_generated" : "screenshot_analysis_completed", {
         tone,
         duration_ms: Date.now() - startedAt,
+        flow,
         output_contract: AI_OUTPUT_CONTRACT,
       });
       return "ready" as const;
@@ -207,7 +210,6 @@ export function useConversationFlow(flow: ConversationFlowName = "pro") {
       if (typeof __DEV__ !== "undefined" && __DEV__) {
         console.info("[Wingr flow] screenshot analysis failed", {
           errorName: failure instanceof Error ? failure.name : "unknown",
-          isOnboardingGeneration,
           requestId: id,
         });
       }
@@ -253,10 +255,6 @@ export function useConversationFlow(flow: ConversationFlowName = "pro") {
     uri = screenshotRef.current,
     context = contextRef.current,
   ) => runAnalysis(uri, context.trim(), false);
-  const analyzeOnboardingScreenshot = (
-    uri = screenshotRef.current,
-    context = contextRef.current,
-  ) => runAnalysis(uri, context.trim(), false, true);
   const refreshReplies = async () =>
     (await runAnalysis(
       screenshotRef.current,
@@ -265,6 +263,7 @@ export function useConversationFlow(flow: ConversationFlowName = "pro") {
     )) === "ready";
   const changeTone = async (tone: ReplyTone) => {
     capture("reply_tone_changed", {
+      flow,
       tone,
       previous_tone: toneRef.current,
     });
@@ -275,7 +274,6 @@ export function useConversationFlow(flow: ConversationFlowName = "pro") {
 
   return {
     analysisStatus,
-    analyzeOnboardingScreenshot,
     analyzeScreenshot,
     changeTone,
     clearError: () => setError(null),

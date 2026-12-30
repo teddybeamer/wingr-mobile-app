@@ -23,22 +23,28 @@ import { ConversationError } from "./conversation.ts";
 import {
   isUnusableProfileReason,
   OPENER_OUTPUT_CONTRACT,
-  openerSchemaFor,
+  openerSchemaWithLanguageFor,
   parseOpenerRequest,
-  parseProviderOpenerResult,
+  parseProviderOpenerResultWithLanguage,
   toPublicOpenerResult,
   UnusableProfileError,
   type OpenerRequest,
   type ProviderOpenerResult,
   type UnusableProfileReason,
 } from "./opener.ts";
-import { buildOpenerPrompt, OPENER_SYSTEM_PROMPT } from "./opener-prompting.ts";
+import { buildOpenerPrompt, openerSystemPrompt } from "./opener-prompting.ts";
 import {
+  AI_TIMEOUT_MS,
+  MIN_RETRY_MS,
+  newAngleCall,
   PROVIDER,
   requestStructuredResult,
+  SECOND_ANSWER_TIMEOUT_MS,
   type StructuredCall,
   type StructuredCallOptions,
 } from "./openrouter.ts";
+import { isRepeat } from "./repeats.ts";
+import { type AgeAware, saysAdult } from "./tones.ts";
 import type {
   GenerationLease,
   SettlementOutcome,
@@ -59,17 +65,47 @@ export type OpenerHandlerOptions = Omit<
 };
 
 export function openerCall(
-  request: OpenerRequest,
+  request: AgeAware<OpenerRequest>,
 ): StructuredCall<ProviderOpenerResult> {
   return {
     contract: OPENER_OUTPUT_CONTRACT,
     image: request.screenshot,
-    parse: (value) => parseProviderOpenerResult(value, request),
-    schema: openerSchemaFor(request.kind),
+    parse: (value) => parseProviderOpenerResultWithLanguage(value, request),
+    schema: openerSchemaWithLanguageFor(request.kind),
     schemaName: "wingr_profile_openers",
-    systemPrompt: OPENER_SYSTEM_PROMPT,
+    systemPrompt: openerSystemPrompt(request),
     userText: buildOpenerPrompt(request),
   };
+}
+
+// One request, and a second one only when "another" repeats an earlier opener.
+// Both share one time budget and one usage lease, and the first answer is valid,
+// so it is used whenever the second fails or repeats too.
+export async function requestOpeners(
+  request: AgeAware<OpenerRequest>,
+  apiKey: string,
+  options: StructuredCallOptions = {},
+): Promise<ProviderOpenerResult> {
+  const deadline = Date.now() + (options.timeoutMs ?? AI_TIMEOUT_MS);
+  const call = openerCall(request);
+  const first = await requestStructuredResult(call, apiKey, options);
+  const repeats = ({ openers }: ProviderOpenerResult) =>
+    openers.some(({ text }) => isRepeat(text, request.previousOpeners));
+  const remainingMs = deadline - Date.now();
+  if (!first.usable || !repeats(first) || remainingMs < MIN_RETRY_MS)
+    return first;
+  try {
+    const second = await requestStructuredResult(newAngleCall(call), apiKey, {
+      ...options,
+      onProviderDispatch: undefined,
+      timeoutMs: Math.min(remainingMs, SECOND_ANSWER_TIMEOUT_MS),
+    });
+    return second.usable && !repeats(second) ? second : first;
+  } catch (error) {
+    // The user left: settled as before, not as a success.
+    if (options.signal?.aborted) throw error;
+    return first;
+  }
 }
 
 // User-facing messages that differ from Get Replies' wording.
@@ -195,7 +231,10 @@ async function handleRequest(
 
   try {
     trace.stage = "body";
-    const input = parseOpenerRequest(await readJsonBody(request));
+    const input: AgeAware<OpenerRequest> = {
+      ...parseOpenerRequest(await readJsonBody(request)),
+      adult: saysAdult(request),
+    };
 
     trace.stage = "entitlement";
     const access = await checkProAccess(
@@ -212,7 +251,7 @@ async function handleRequest(
     let settlement: SettlementOutcome = "failure";
     trace.stage = "provider";
     try {
-      const result = await requestStructuredResult(openerCall(input), apiKey, {
+      const result = await requestOpeners(input, apiKey, {
         ...providerOptions,
         signal: request.signal,
         onProviderLatency: (measurement) =>

@@ -26,6 +26,7 @@ import {
 } from "react-native";
 import type { ReplyTone } from "./types/wingr";
 import { OnboardingFlow } from "./onboarding/OnboardingFlow";
+import type { OnboardingStepId } from "./onboarding/types/onboarding";
 import { HomeMoreSheet } from "./components/HomeMoreSheet";
 import { type AppTab, TabBar, useTabBarSpace } from "./components/TabBar";
 import { useConversationFlow } from "./hooks/useConversationFlow";
@@ -38,6 +39,7 @@ import {
 import { START_CONVERSATION_ENABLED } from "./lib/feature-flags";
 import { nextOpenerLoadingChat } from "./lib/loading-chat";
 import { getReplyErrorPresentation } from "./lib/reply-limit";
+import { shouldOfferOpenerInstead } from "./lib/screenshot-analysis-error";
 import { ReplyLoadingScreen } from "./components/conversation/ReplyLoadingScreen";
 import { ScreenshotErrorDialog } from "./components/conversation/ScreenshotErrorDialog";
 import {
@@ -63,6 +65,7 @@ import { getLaunchDestination, type LaunchDestination } from "./lib/launch-splas
 import { LaunchSplash } from "./components/LaunchSplash";
 import {
   AiConsentProvider,
+  type ConsentFlow,
   useAiConsent,
 } from "./components/AiConsentProvider";
 import { fontFamilies } from "./theme";
@@ -75,6 +78,10 @@ import { ScreenshotChosenScreen } from "./screens/ScreenshotChosenScreen";
 // the whole ./dev folder from production bundles.
 const DevPreviewLauncher: ComponentType | null = __DEV__
   ? require("./dev/DevPreviewLauncher").DevPreviewLauncher
+  : null;
+// Dev-only "Open in onboarding" and "Restart onboarding" (see the file).
+const devOnboarding: typeof import("./dev/dev-onboarding") | null = __DEV__
+  ? require("./dev/dev-onboarding")
   : null;
 
 if (Platform.OS === "ios") {
@@ -223,7 +230,7 @@ function WingrApp({
     null,
   );
   const [onboardingInitialStep, setOnboardingInitialStep] = useState<
-    "paywall" | undefined
+    OnboardingStepId | undefined
   >(undefined);
   const [launchError, setLaunchError] = useState(false);
   const [launchRevision, setLaunchRevision] = useState(0);
@@ -240,9 +247,19 @@ function WingrApp({
   const tabBarSpace = useTabBarSpace();
   const uploadRevealVersionRef = useRef(0);
   const launchGenerationRef = useRef(0);
+  // Dev only: onboarding was opened by "Open in onboarding" or "Restart
+  // onboarding", so subscription updates must not move it to Home.
+  const devOnboardingActiveRef = useRef(false);
   const [uploadRevealToken, setUploadRevealToken] = useState<number | null>(
     null,
   );
+  // Get Replies found nothing to reply to, so Openers shows an opener for the
+  // same image (with a note, and Back to Get Replies).
+  const [openerFromReplies, setOpenerFromReplies] = useState(false);
+  // The Get Replies error whose opener also failed: only then does its dialog
+  // show. Until then such an error stays out of the dialog.
+  const [openerFallbackFailedErrorId, setOpenerFallbackFailedErrorId] =
+    useState<number | null>(null);
   const { ensureConsent, invalidate: invalidateAiConsent } = useAiConsent();
   const conversation = useConversationFlow("pro");
   const opener = useOpenerFlow();
@@ -293,13 +310,13 @@ function WingrApp({
   useEffect(() => {
     if (error?.errorCode !== "ai_consent_required") return;
     conversation.clearError();
-    void invalidateAiConsent().then(() => ensureConsent());
+    void invalidateAiConsent().then(() => ensureConsent("pro"));
   }, [error?.id]);
 
   useEffect(() => {
     if (opener.error?.code !== "ai_consent_required") return;
     opener.clearError();
-    void invalidateAiConsent().then(() => ensureConsent());
+    void invalidateAiConsent().then(() => ensureConsent("openers"));
   }, [opener.error?.id]);
 
   useEffect(() => {
@@ -308,10 +325,16 @@ function WingrApp({
     let customerInfoRevision = 0;
     const generation = ++launchGenerationRef.current;
 
-    const commitRoute = (route: LaunchRoute, userId: string) => {
+    const commitRoute = (
+      route: LaunchRoute,
+      userId: string,
+      onboardingStep?: OnboardingStepId,
+    ) => {
       if (!mounted || launchGenerationRef.current !== generation) return;
       setAuthenticatedUserId(userId);
-      setOnboardingInitialStep(route === "paywall" ? "paywall" : undefined);
+      setOnboardingInitialStep(
+        onboardingStep ?? (route === "paywall" ? "paywall" : undefined),
+      );
       // Opening the app straight onto Home plays its entrance once. Later
       // commits (subscription updates) do not replay it. (Inlined rather than
       // calling playLandingReveal: this effect is created on the first render,
@@ -339,7 +362,12 @@ function WingrApp({
         markOnboardingCompleted: () =>
           markOnboardingCompleted(userId).catch(() => {}),
       });
-      if (revision === customerInfoRevision) commitRoute(route, userId);
+      if (
+        revision === customerInfoRevision &&
+        !devOnboardingActiveRef.current
+      ) {
+        commitRoute(route, userId);
+      }
     };
 
     void resolveLaunchRoute({
@@ -352,9 +380,16 @@ function WingrApp({
       markOnboardingCompleted: (userId) =>
         markOnboardingCompleted(userId).catch(() => {}),
     })
-      .then(({ route, userId }) => {
+      .then(async ({ route, userId }) => {
+        const openInOnboarding =
+          (await devOnboarding?.shouldOpenInOnboarding()) ?? false;
         if (!mounted || launchGenerationRef.current !== generation) return;
-        commitRoute(route, userId);
+        if (openInOnboarding) {
+          devOnboardingActiveRef.current = true;
+          commitRoute("onboarding", userId, "welcome");
+        } else {
+          commitRoute(route, userId);
+        }
         unsubscribe = subscribeToRevenueCatCustomerInfo((customerInfo) => {
           void routeUpdatedCustomerInfo(customerInfo, userId).catch(() => {
             // Keep the last authoritative route if only a local marker read fails.
@@ -373,6 +408,30 @@ function WingrApp({
       unsubscribe?.();
     };
   }, [launchRevision]);
+
+  useEffect(() => {
+    if (!devOnboarding || !authenticatedUserId) return;
+    return devOnboarding.onRestartOnboarding(() => {
+      devOnboardingActiveRef.current = true;
+      setIsPaywallMoreVisible(false);
+      setOnboardingInitialStep("welcome");
+      setOnboardingInstance((current) => current + 1);
+      setScreen("onboarding");
+    });
+  }, [authenticatedUserId]);
+
+  // Dev only: "Go to Home" in the UI preview. Uses only setters and refs, so
+  // the closure from the first render stays correct.
+  useEffect(() => {
+    if (!devOnboarding || !authenticatedUserId) return;
+    return devOnboarding.onGoHome(() => {
+      devOnboardingActiveRef.current = false;
+      setIsPaywallMoreVisible(false);
+      landingRevealPlayedRef.current = true;
+      playLandingReveal(true);
+      setScreen("landing");
+    });
+  }, [authenticatedUserId]);
 
   if (!fontsLoaded) {
     return (
@@ -402,6 +461,7 @@ function WingrApp({
   };
 
   const handlePickScreenshotForUpload = async () => {
+    posthog.capture("screenshot_upload_pressed", { flow: "pro" });
     const screenshotUri = await pickScreenshot();
     if (!screenshotUri) return;
 
@@ -433,6 +493,7 @@ function WingrApp({
   const activeTab = SCREEN_TABS[screen];
 
   const handleEnterLanding = async () => {
+    devOnboardingActiveRef.current = false;
     if (authenticatedUserId) {
       await markOnboardingCompleted(authenticatedUserId).catch(() => {});
     }
@@ -446,10 +507,14 @@ function WingrApp({
 
   const handlePaywallRestorePurchases = async () => {
     posthog.capture("paywall_restore_started");
+    const restoringDuringOnboarding = screen === "onboarding";
 
     try {
       const unlocked = await restoreAndComplete({
         onComplete: async () => {
+          if (restoringDuringOnboarding) {
+            posthog.capture("onboarding_completed", { method: "restore" });
+          }
           setIsPaywallMoreVisible(false);
           await handleEnterLanding();
         },
@@ -475,8 +540,8 @@ function WingrApp({
   // Asks for AI consent when it is missing. Nothing is sent without it (the
   // server refuses), and a declined or unverifiable answer leaves the user where
   // they are with the rest of the app working.
-  const requireAiConsent = async () => {
-    const consent = await ensureConsent();
+  const requireAiConsent = async (flow: ConsentFlow) => {
+    const consent = await ensureConsent(flow);
     if (consent === "unavailable") {
       Alert.alert(
         "Couldn’t check your AI sharing choice",
@@ -499,7 +564,7 @@ function WingrApp({
       return;
     }
 
-    if (!(await requireAiConsent())) return;
+    if (!(await requireAiConsent("pro"))) return;
 
     setScreen("analyzing");
     const result = await conversation.analyzeScreenshot();
@@ -507,15 +572,37 @@ function WingrApp({
     if (result === "cancelled") return;
     if (result === "ready") {
       setScreen("replies");
-    } else {
-      // The upload screen renders the current error. Reading conversation.error
-      // here would use the stale render from before the awaited request.
-      setScreen("upload");
+      return;
     }
+    if (shouldOfferOpenerInstead(result.error)) {
+      // Nothing to reply to in the image (a profile, a story, a photo, a chat
+      // without a message to answer): write an opener for it instead.
+      // The loading screen stays as it is, so its typing carries on instead
+      // of starting over.
+      opener.adoptScreenshot(selectedScreenshotUri);
+      const openerResult = await opener.generateStarters({
+        source: "replies_fallback",
+      });
+      if (openerResult === "cancelled") return;
+      if (openerResult === "ready") {
+        conversation.clearError();
+        setOpenerFromReplies(true);
+        setScreen("openers");
+        return;
+      }
+      // Openers failed too: back to Get Replies with its own error, and Openers
+      // keeps nothing from this image.
+      opener.reset();
+      setOpenerFallbackFailedErrorId(result.error.id);
+    }
+    // The upload screen renders the current error. Reading conversation.error
+    // here would use the stale render from before the awaited request.
+    setScreen("upload");
   };
 
   // Start Conversation: the same steps as Get Replies, with a profile screenshot.
   const handlePickProfileScreenshot = async () => {
+    posthog.capture("screenshot_upload_pressed", { flow: "openers" });
     const screenshotUri = await opener.pickScreenshot();
     if (!screenshotUri) return;
     playUploadReveal();
@@ -527,8 +614,9 @@ function WingrApp({
       await handlePickProfileScreenshot();
       return;
     }
-    if (!(await requireAiConsent())) return;
+    if (!(await requireAiConsent("openers"))) return;
 
+    setOpenerFromReplies(false);
     setScreen("startAnalyzing");
     const result = await opener.generateStarters();
     if (result === "cancelled") return;
@@ -537,7 +625,7 @@ function WingrApp({
   };
 
   const handleGetAnotherOpener = async () => {
-    if (!(await requireAiConsent())) return false;
+    if (!(await requireAiConsent("openers"))) return false;
     return opener.getAnotherOpener();
   };
 
@@ -546,7 +634,7 @@ function WingrApp({
   };
 
   const handleRefreshReplies = async () => {
-    if (!(await requireAiConsent())) return false;
+    if (!(await requireAiConsent("pro"))) return false;
     return refreshReplies();
   };
 
@@ -555,6 +643,7 @@ function WingrApp({
     await clearAccountLocalState();
     conversation.reset();
     opener.reset();
+    setOpenerFromReplies(false);
     setAuthenticatedUserId(null);
     setOnboardingInitialStep(undefined);
     setLandingRevealToken(null);
@@ -584,7 +673,6 @@ function WingrApp({
               onComplete={handleEnterLanding}
               onMore={() => setIsPaywallMoreVisible(true)}
               moreVisible={isPaywallMoreVisible}
-              userId={authenticatedUserId}
             />
           ) : null}
           <HomeMoreSheet
@@ -722,13 +810,25 @@ function WingrApp({
             <RepliesScreen
               actionLabel="Get Opener"
               stageBackdrop={START_STAGE_BACKDROP_IMAGE}
+              analyticsFlow="openers"
               copyEvent="opener_copied"
-              insight={<TheAngleCard angle={opener.angle} />}
+              insight={
+                <TheAngleCard
+                  angle={opener.angle}
+                  note={
+                    openerFromReplies
+                      ? "No conversation detected, so here’s an opener instead."
+                      : undefined
+                  }
+                />
+              }
               isGeneratingReplies={opener.isGeneratingOpener}
               lastGeneratedReplyId={opener.lastGeneratedOpenerId}
               onBack={() => {
                 playUploadReveal();
-                setScreen("startUpload");
+                // An opener from Get Replies goes back to Get Replies.
+                setScreen(openerFromReplies ? "upload" : "startUpload");
+                setOpenerFromReplies(false);
               }}
               onDismissReplyError={opener.clearError}
               onRefreshReplies={handleGetAnotherOpener}
@@ -759,7 +859,14 @@ function WingrApp({
           ) : null}
 
           {/* "Got it" just closes: Screenshot Chosen has Change Screenshot. */}
-          <ScreenshotErrorDialog error={error} />
+          <ScreenshotErrorDialog
+            error={
+              shouldOfferOpenerInstead(error) &&
+              error?.id !== openerFallbackFailedErrorId
+                ? null
+                : error
+            }
+          />
         </SafeAreaView>
       </BootErrorBoundary>
     </PostHogProvider>
