@@ -39,6 +39,7 @@ import {
 import { START_CONVERSATION_ENABLED } from "./lib/feature-flags";
 import { nextOpenerLoadingChat } from "./lib/loading-chat";
 import { getReplyErrorPresentation } from "./lib/reply-limit";
+import { shouldOfferOpenerInstead } from "./lib/screenshot-analysis-error";
 import { ReplyLoadingScreen } from "./components/conversation/ReplyLoadingScreen";
 import { ScreenshotErrorDialog } from "./components/conversation/ScreenshotErrorDialog";
 import {
@@ -252,6 +253,13 @@ function WingrApp({
   const [uploadRevealToken, setUploadRevealToken] = useState<number | null>(
     null,
   );
+  // Get Replies found nothing to reply to, so Openers shows an opener for the
+  // same image (with a note, and Back to Get Replies).
+  const [openerFromReplies, setOpenerFromReplies] = useState(false);
+  // The Get Replies error whose opener also failed: only then does its dialog
+  // show. Until then such an error stays out of the dialog.
+  const [openerFallbackFailedErrorId, setOpenerFallbackFailedErrorId] =
+    useState<number | null>(null);
   const { ensureConsent, invalidate: invalidateAiConsent } = useAiConsent();
   const conversation = useConversationFlow("pro");
   const opener = useOpenerFlow();
@@ -551,11 +559,31 @@ function WingrApp({
     if (result === "cancelled") return;
     if (result === "ready") {
       setScreen("replies");
-    } else {
-      // The upload screen renders the current error. Reading conversation.error
-      // here would use the stale render from before the awaited request.
-      setScreen("upload");
+      return;
     }
+    if (shouldOfferOpenerInstead(result.error)) {
+      // Nothing to reply to in the image (a profile, a story, a photo, a chat
+      // without a message to answer): write an opener for it instead.
+      opener.adoptScreenshot(selectedScreenshotUri);
+      setScreen("startAnalyzing");
+      const openerResult = await opener.generateStarters({
+        source: "replies_fallback",
+      });
+      if (openerResult === "cancelled") return;
+      if (openerResult === "ready") {
+        conversation.clearError();
+        setOpenerFromReplies(true);
+        setScreen("openers");
+        return;
+      }
+      // Openers failed too: back to Get Replies with its own error, and Openers
+      // keeps nothing from this image.
+      opener.reset();
+      setOpenerFallbackFailedErrorId(result.error.id);
+    }
+    // The upload screen renders the current error. Reading conversation.error
+    // here would use the stale render from before the awaited request.
+    setScreen("upload");
   };
 
   // Start Conversation: the same steps as Get Replies, with a profile screenshot.
@@ -574,6 +602,7 @@ function WingrApp({
     }
     if (!(await requireAiConsent("openers"))) return;
 
+    setOpenerFromReplies(false);
     setScreen("startAnalyzing");
     const result = await opener.generateStarters();
     if (result === "cancelled") return;
@@ -600,6 +629,7 @@ function WingrApp({
     await clearAccountLocalState();
     conversation.reset();
     opener.reset();
+    setOpenerFromReplies(false);
     setAuthenticatedUserId(null);
     setOnboardingInitialStep(undefined);
     setLandingRevealToken(null);
@@ -768,12 +798,23 @@ function WingrApp({
               stageBackdrop={START_STAGE_BACKDROP_IMAGE}
               analyticsFlow="openers"
               copyEvent="opener_copied"
-              insight={<TheAngleCard angle={opener.angle} />}
+              insight={
+                <TheAngleCard
+                  angle={opener.angle}
+                  note={
+                    openerFromReplies
+                      ? "Nothing to reply to here, so here’s an opener instead."
+                      : undefined
+                  }
+                />
+              }
               isGeneratingReplies={opener.isGeneratingOpener}
               lastGeneratedReplyId={opener.lastGeneratedOpenerId}
               onBack={() => {
                 playUploadReveal();
-                setScreen("startUpload");
+                // An opener from Get Replies goes back to Get Replies.
+                setScreen(openerFromReplies ? "upload" : "startUpload");
+                setOpenerFromReplies(false);
               }}
               onDismissReplyError={opener.clearError}
               onRefreshReplies={handleGetAnotherOpener}
@@ -804,7 +845,14 @@ function WingrApp({
           ) : null}
 
           {/* "Got it" just closes: Screenshot Chosen has Change Screenshot. */}
-          <ScreenshotErrorDialog error={error} />
+          <ScreenshotErrorDialog
+            error={
+              shouldOfferOpenerInstead(error) &&
+              error?.id !== openerFallbackFailedErrorId
+                ? null
+                : error
+            }
+          />
         </SafeAreaView>
       </BootErrorBoundary>
     </PostHogProvider>

@@ -113,6 +113,19 @@ test("the welcome answers are sent as ids, never as label text", () => {
   );
 });
 
+test("an opener that Get Replies asked for says so with its source", () => {
+  assert.deepEqual(
+    sanitizeAnalyticsEvent({
+      event: "opener_starters_started",
+      properties: {
+        output_contract: "opener_angle_v1",
+        source: "replies_fallback",
+      },
+    })?.properties,
+    { output_contract: "opener_angle_v1", source: "replies_fallback" },
+  );
+});
+
 test("taps, screens, exceptions and unknown events are dropped", () => {
   for (const event of [
     "$autocapture",

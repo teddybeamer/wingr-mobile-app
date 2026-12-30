@@ -5,6 +5,7 @@ import {
   chooseSemanticReplacement,
   getScreenshotErrorPresentation,
   getSemanticScreenshotError,
+  shouldOfferOpenerInstead,
 } from "./screenshot-analysis-error";
 
 test("semantic reasons map to the approved popup copy", () => {
@@ -116,4 +117,46 @@ test("picker opening is deferred until dismissal and cancellation sends no actio
   coordinator.cancel();
   await coordinator.sheetClosed();
   assert.equal(selections, 1);
+});
+
+test("only an image with nothing to reply to gets an opener instead of the error", () => {
+  for (const failureReason of [
+    "no_conversation",
+    "no_replyable_message",
+  ] as const)
+    assert.equal(
+      shouldOfferOpenerInstead({
+        errorCode: "unusable_screenshot",
+        failureReason,
+      }),
+      true,
+    );
+  for (const failureReason of [
+    "unreadable_image",
+    "ownership_unclear",
+    "unknown",
+    undefined,
+  ] as const) {
+    assert.equal(
+      shouldOfferOpenerInstead({
+        errorCode: "unusable_screenshot",
+        failureReason,
+      }),
+      false,
+      String(failureReason),
+    );
+  }
+  for (const errorCode of [
+    "usage_limit",
+    "provider",
+    "ai_consent_required",
+    undefined,
+  ] as const) {
+    assert.equal(
+      shouldOfferOpenerInstead({ errorCode, failureReason: "no_conversation" }),
+      false,
+      String(errorCode),
+    );
+  }
+  assert.equal(shouldOfferOpenerInstead(null), false);
 });

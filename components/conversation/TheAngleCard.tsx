@@ -41,14 +41,17 @@ const TOPIC_CHIP_VARIANTS = [
 
 // Start Conversation's read of the profile: what it says about them, the topics
 // worth picking up and how to open. Closed it shows one line of the summary.
+// note: a line above the card, e.g. why Get Replies shows an opener.
 export function TheAngleCard({
   angle,
   defaultExpanded = false,
+  note,
 }: {
   angle: ProfileAngle;
   defaultExpanded?: boolean;
+  note?: string;
 }) {
-  return (
+  const card = (
     <ExpandableInsightCard
       accessibilityName="the angle"
       defaultExpanded={defaultExpanded}
@@ -88,6 +91,13 @@ export function TheAngleCard({
         </View>
       </View>
     </ExpandableInsightCard>
+  );
+  if (!note) return card;
+  return (
+    <View style={styles.withNote}>
+      <Text style={styles.note}>{note}</Text>
+      {card}
+    </View>
   );
 }
 
@@ -141,4 +151,11 @@ const styles = StyleSheet.create({
     borderColor: colors.blue900,
     gap: 12,
   },
+  note: {
+    ...typography.body,
+    color: colors.neutral400,
+    lineHeight: 20,
+    textAlign: "center",
+  },
+  withNote: { gap: 12 },
 });
