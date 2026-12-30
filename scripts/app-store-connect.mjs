@@ -109,6 +109,18 @@ export async function getPrices(token, subscriptionId) {
     });
 }
 
+// The next price that has been scheduled but has not started, per territory.
+export function plannedPrices(prices) {
+  const today = new Date().toISOString().slice(0, 10);
+  const result = {};
+  for (const price of prices) {
+    if (price.start <= today) continue;
+    if (result[price.territory]?.start <= price.start) continue;
+    result[price.territory] = price;
+  }
+  return result;
+}
+
 // The price in force today per territory: the latest one that has started.
 export function currentPrices(prices) {
   const today = new Date().toISOString().slice(0, 10);

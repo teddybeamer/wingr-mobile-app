@@ -18,6 +18,7 @@ import {
   getAll,
   getPrices,
   getSubscriptions,
+  plannedPrices,
 } from "./app-store-connect.mjs";
 
 const OUTPUT = join(
@@ -47,7 +48,9 @@ async function main() {
 
   const rows = [];
   for (const { attributes, id } of await getSubscriptions(token)) {
-    const current = currentPrices(await getPrices(token, id));
+    const prices = await getPrices(token, id);
+    const current = currentPrices(prices);
+    const planned = plannedPrices(prices);
     const proposed = {};
     const target = PROPOSED[attributes.subscriptionPeriod];
     if (target) {
@@ -86,6 +89,9 @@ async function main() {
         currency: now?.currency ?? null,
         now: now?.price ?? null,
         nowProceeds: now?.proceeds ?? null,
+        planned: planned[territory]?.price ?? null,
+        plannedFrom: planned[territory]?.start ?? null,
+        plannedProceeds: planned[territory]?.proceeds ?? null,
         proposedUsd: next?.usd ?? null,
         proposed: next?.price ?? null,
         proposedProceeds: next?.proceeds ?? null,

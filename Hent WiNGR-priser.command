@@ -20,6 +20,11 @@ if [ ! -x "$NODE" ]; then
 fi
 
 mkdir -p "$KEYS" && chmod 700 "$KEYS"
+# En ny nøgle i Overførsler afløser den gamle, som gemmes i mappen "gamle".
+if [ "$(count "$HOME/Downloads")" = 1 ] && [ "$(count "$KEYS")" != 0 ]; then
+  mkdir -p "$KEYS/gamle" && mv "$KEYS"/AuthKey_*.p8 "$KEYS/gamle"/ &&
+    echo "Den gamle nøgle er lagt til side."
+fi
 if [ "$(count "$KEYS")" = 0 ]; then
   if [ "$(count "$HOME/Downloads")" = 0 ]; then
     echo "Jeg åbner Apples side. Lav en nøgle dér (rollen App Manager), og download den."
@@ -35,6 +40,10 @@ if [ "$(count "$KEYS")" = 0 ]; then
 fi
 
 echo
+for file in "$KEYS"/AuthKey_*.p8; do
+  id="$(basename "$file" .p8)"
+  echo "Bruger nøglen med Key ID ${id#AuthKey_}. Den skal stå som aktiv på Apples liste."
+done
 echo "Kopiér Issuer ID fra Apples side (over listen med nøgler), og sæt det ind her."
 if "$NODE" scripts/app-store-prices.mjs; then
   echo
